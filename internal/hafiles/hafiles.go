@@ -342,11 +342,30 @@ func (n Network) Release(ctx context.Context) error {
 	return err
 }
 
+// ReleaseStaged is Release with the controller's early notice (ha.StagedReleaser):
+// the wrapped network calls held once the addresses are off. One that cannot
+// stage calls held after the whole release, which is Release as it was.
+func (n Network) ReleaseStaged(ctx context.Context, held func(context.Context) error) error {
+	var err error
+	if sr, ok := n.Network.(ha.StagedReleaser); ok {
+		err = sr.ReleaseStaged(ctx, held)
+	} else if err = n.Network.Release(ctx); err == nil && held != nil {
+		err = held(ctx)
+	}
+	if err == nil {
+		n.Files.Resume()
+	}
+	return err
+}
+
 // Kill gives the service up at once; the passes resume at the next
 // Standby.
 func (n Network) Kill(ctx context.Context) error { return n.Network.Kill(ctx) }
 
-var _ ha.Network = Network{}
+var (
+	_ ha.Network        = Network{}
+	_ ha.StagedReleaser = Network{}
+)
 
 // LinkAddr is the address the file server listens on (tests).
 func LinkAddr(n hanode.Node) netip.AddrPort {

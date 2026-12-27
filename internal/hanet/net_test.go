@@ -583,3 +583,91 @@ func TestApplyFRRLogsOnlyChanges(t *testing.T) {
 		t.Fatalf("a role change: %d lines, want 2", c)
 	}
 }
+
+const h0pathsGuardPlaceholder = "<guard>"
+
+// ReleaseStaged: held runs once, after the addresses are off and before the
+// slow standby frr.conf; every other step is Release's, in Release's order.
+func TestReleaseStaged(t *testing.T) {
+	h0, n0 := newHost(t)
+	if err := n0.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	h0.events = nil
+	if err := n0.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	plain := h0.cmds()
+	for i := range plain {
+		plain[i] = strings.ReplaceAll(plain[i], h0.paths.GuardFile, h0pathsGuardPlaceholder)
+	}
+
+	h, n := newHost(t)
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	h.events = nil
+	calls := 0
+	err := n.ReleaseStaged(t.Context(), func(context.Context) error {
+		calls++
+		h.events = append(h.events, "HELD")
+		if _, err := os.Stat(h.paths.Marker); err == nil {
+			t.Error("held ran with the active marker still there")
+		}
+		if ents, _ := filepath.Glob(filepath.Join(h.paths.DropinDir, "*", "ha.conf")); len(ents) != 0 {
+			t.Errorf("held ran with the floating drop-ins still there: %v", ents)
+		}
+		if !h.guardOn() {
+			t.Error("held ran with the guard off")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("held ran %d times", calls)
+	}
+	var want []string
+	for _, c := range plain {
+		if strings.HasPrefix(c, "frr router-conf") {
+			want = append(want, "HELD")
+		}
+		want = append(want, strings.ReplaceAll(c, h0pathsGuardPlaceholder, h.paths.GuardFile))
+	}
+	if got := h.cmds(); !slices.Equal(got, want) {
+		t.Fatalf("steps:\n%q\nwant\n%q", got, want)
+	}
+	held, frr, reconf := -1, -1, -1
+	for i, c := range h.cmds() {
+		switch {
+		case c == "HELD":
+			held = i
+		case strings.HasPrefix(c, "frr router-conf"):
+			frr = i
+		case strings.HasPrefix(c, "networkctl reconfigure"):
+			reconf = i
+		}
+	}
+	if !(reconf >= 0 && reconf < held && held < frr) {
+		t.Fatalf("order: addresses off at %d, held at %d, frr at %d", reconf, held, frr)
+	}
+}
+
+// A held error aborts the release before the standby frr.conf.
+func TestReleaseStagedHeldErrorAborts(t *testing.T) {
+	h, n := newHost(t)
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	h.events = nil
+	err := n.ReleaseStaged(t.Context(), func(context.Context) error { return errors.New("peer gone") })
+	if err == nil || !strings.Contains(err.Error(), "peer gone") {
+		t.Fatalf("got %v", err)
+	}
+	for _, c := range h.cmds() {
+		if strings.HasPrefix(c, "frr router-conf") {
+			t.Fatalf("the standby frr.conf was applied after a held error: %q", h.cmds())
+		}
+	}
+}
