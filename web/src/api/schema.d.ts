@@ -3375,6 +3375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/metrics/node": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This host's node-exporter metrics (Prometheus text), for EasyManager (owner token)
+         * @description 200 with the Prometheus text of the node exporter on this host's loopback address, so EasyManager can feed every host's disk and memory to the core's Prometheus without a port opened on the node. Served by the active node and by the standby. 503 when the node exporter does not answer; 409 managed_by_easymanager for any caller but the owner token.
+         */
+        get: operations["getNodeMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mms": {
         parameters: {
             query?: never;
@@ -26544,6 +26564,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LogFunction"][];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getNodeMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

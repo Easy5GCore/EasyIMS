@@ -44059,6 +44059,33 @@
         "x-permission": "logs.read"
       }
     },
+    "/metrics/node": {
+      "get": {
+        "description": "200 with the Prometheus text of the node exporter on this host's loopback address, so EasyManager can feed every host's disk and memory to the core's Prometheus without a port opened on the node. Served by the active node and by the standby. 503 when the node exporter does not answer; 409 managed_by_easymanager for any caller but the owner token.",
+        "operationId": "getNodeMetrics",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This host's node-exporter metrics (Prometheus text), for EasyManager (owner token)",
+        "tags": [
+          "observability"
+        ],
+        "x-permission": "services.read",
+        "x-standby": true
+      }
+    },
     "/mms": {
       "get": {
         "operationId": "getMMS",

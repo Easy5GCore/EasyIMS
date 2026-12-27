@@ -104,6 +104,8 @@ type Deps struct {
 	// Owner keeps the EasyManager that owns this node (nil: no ownership).
 	Owner *owner.Service
 	Log   *slog.Logger
+	// NodeExporterURL is the node exporter GET /metrics/node relays (empty: DefaultNodeExporter; tests set it).
+	NodeExporterURL string
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -418,6 +420,7 @@ func (s *Server) handler() http.Handler {
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()
+		s.registerNodeMetrics()
 		s.registerOverview()
 		s.registerUINav()
 		s.registerHistory()

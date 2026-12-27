@@ -93,12 +93,15 @@ type scopeRig struct {
 	audits []audit.Entry
 }
 
-func newScopeRig(t *testing.T) *scopeRig {
+func newScopeRig(t *testing.T, tune ...func(*Deps)) *scopeRig {
 	t.Helper()
 	var calls []string
 	r := &scopeRig{state: t.TempDir(), v: &scopeVerifier{rec: &owner.Record{Name: "core", AccountID: 7}}}
 	r.s = &Server{d: Deps{Log: slog.New(slog.DiscardHandler), HA: haFixture(t, ha.RoleStandby, &calls), StandbyAuth: r.v,
 		Agent: scopeAgent(t, &r.agent), Config: appconfig.Config{StateDir: r.state}}}
+	for _, f := range tune {
+		f(&r.s.d)
+	}
 	r.s.onAudit = func(e audit.Entry) { r.audits = append(r.audits, e) }
 	r.h = r.s.StandbyHandler()
 	return r
@@ -380,5 +383,27 @@ func TestStandbyScopeServesOwnerNodes(t *testing.T) {
 	}
 	if w := r.do("GET", "/api/v1/owner/nodes", "", ""); w.Code != 401 {
 		t.Errorf("no token: %d", w.Code)
+	}
+}
+
+// A standby relays the node exporter's text to the owner token only, like the
+// active node: EasyManager feeds every host's metrics to the core's Prometheus.
+func TestStandbyScopeServesNodeMetrics(t *testing.T) {
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("node_load1 0.5\n")) }))
+	defer stub.Close()
+	r := newScopeRig(t, func(d *Deps) { d.NodeExporterURL = stub.URL })
+	w := r.do("GET", "/api/v1/metrics/node", "", "eims_owner")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "node_load1") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
+		t.Fatalf("owner token: %d %s (%s)", w.Code, w.Body, w.Header().Get("Content-Type"))
+	}
+	if w := r.do("GET", "/api/v1/metrics/node", "", "eims_other"); w.Code != 409 && w.Code != 403 {
+		t.Errorf("another account's token: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/metrics/node", "", ""); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
+	}
+	stub.Close()
+	if w := r.do("GET", "/api/v1/metrics/node", "", "eims_owner"); w.Code != 503 {
+		t.Errorf("exporter down: %d %s", w.Code, w.Body)
 	}
 }

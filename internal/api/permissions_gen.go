@@ -157,6 +157,7 @@ var operationAuth = map[string]opAuth{
 	"getMailboxMessageAudio":       {Permissions: []string{"voicemail.content"}},
 	"getMe":                        {},
 	"getNetwork":                   {Permissions: []string{"network.read"}},
+	"getNodeMetrics":               {Permissions: []string{"services.read"}},
 	"getOSJob":                     {Permissions: []string{"system.read"}},
 	"getOSPFRoutes":                {Permissions: []string{"network.read"}},
 	"getOSStorage":                 {Permissions: []string{"system.read"}},
