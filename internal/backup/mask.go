@@ -119,7 +119,6 @@ var (
 	reModparam      = regexp.MustCompile(`(?i)(modparam\s*\(\s*"[^"]*"\s*,\s*"[^"]*(?:db_url|url|pass(?:word|wd)?|secret|auth_pass|key)[^"]*"\s*,\s*")([^"]+)(")`)
 	reDefine        = regexp.MustCompile(`(?i)(#!define\s+\w*(?:DB_URL|PASS\w*|SECRET\w*)\s+")([^"]+)(")`)
 	reURLUser       = regexp.MustCompile(`(://[^/\s:@"']+:)([^/\s@"']+)(@)`)
-	reTrigger       = regexp.MustCompile(`(?i)password|passwd|pass\b|secret|token|psk|private|key|ha1|hash|://[^/\s]+:[^/\s]+@`)
 	reMaskedAlready = regexp.MustCompile(`^["']?«secret[ :]`)
 )
 
@@ -128,12 +127,12 @@ var (
 // and Kamailio modparams. Values already shown as «secret:name»
 // placeholders (the configuration history keeps those) stay as they are.
 func (m *masker) maskText(s string) string {
-	if !reTrigger.MatchString(s) {
+	if !mayHoldSecret(s) {
 		return s
 	}
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		if !reTrigger.MatchString(l) {
+		if !mayHoldSecret(l) {
 			continue
 		}
 		l = reModparam.ReplaceAllStringFunc(l, func(x string) string {
@@ -251,4 +250,19 @@ func (m *masker) keySummary(b *pem.Block) string {
 		}
 	}
 	return fmt.Sprintf("key file (%s), fingerprint %s", b.Type, m.secret(string(b.Bytes)))
+}
+
+// triggerWords are what a text must hold (in any case) for the masking patterns to be worth running: a cheap test
+// that lets through everything the patterns could match. A case-insensitive regexp here cost most of a large table's
+// listing time (call traces, JSON).
+var triggerWords = []string{"pass", "secret", "token", "psk", "private", "key", "ha1", "hash", "://"}
+
+func mayHoldSecret(s string) bool {
+	l := strings.ToLower(s)
+	for _, w := range triggerWords {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
 }
