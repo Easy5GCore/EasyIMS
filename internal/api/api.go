@@ -367,6 +367,7 @@ func (s *Server) handler() http.Handler {
 		s.registerServices()
 		s.registerJobs()
 		s.registerConfig()
+		s.registerRendered()
 		s.registerIMS()
 		s.registerPSTN()
 		s.registerSMS()

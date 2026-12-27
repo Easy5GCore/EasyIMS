@@ -318,3 +318,11 @@ func setPeerReporter(s *Server, key func(context.Context) ([]byte, error), peerU
 	s.peerRepOnce.Do(func() {})
 	s.peerRep = &coreReporter{d: s.d, key: key, peerURL: peerURL}
 }
+
+func TestStandbyScopeHasRenderedFiles(t *testing.T) {
+	for _, op := range []string{"listRenderedFiles", "getRenderedFile", "listConfigOverrides"} {
+		if !standbyScopeOps[op] {
+			t.Errorf("%s is not in the standby scope", op)
+		}
+	}
+}
