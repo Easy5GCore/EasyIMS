@@ -304,6 +304,13 @@ fi
 # unit changes (a restart is harmless, but there is no reason for one).
 ha_fingerprint() { { cat /usr/bin/easyims-agent /etc/systemd/system/easyims-ha.service 2>/dev/null || true; } | sha256sum | cut -d' ' -f1; }
 HA_BEFORE=$(ha_fingerprint)
+# The helper services EasyIMS renders (MMTel, the charging gateway, MM1) run its own binaries. An upgrade that replaces
+# one restarts it where it runs, so it does not keep the old code (and the host's "outdated libraries" alert).
+# On the standby of a pair they do not run; a pair upgrade upgrades the node that serves after the switchover.
+HELPERS="easyims-mmtel easyims-chfgw easyims-mm1"
+helper_sum() { { sha256sum "/usr/bin/$1" 2>/dev/null || true; } | cut -d' ' -f1; }
+declare -A HELPER_BEFORE=()
+for h in $HELPERS; do HELPER_BEFORE[$h]=$(helper_sum "$h"); done
 
 # ------------------------------------------------------------- OS update policy
 
@@ -483,6 +490,11 @@ run systemctl daemon-reload
 run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service easyims-agent.service easyims-api.service easyims-ha.service
 run systemctl restart easyims-agent.service
 run systemctl restart easyims-api.service
+for h in $HELPERS; do
+	if [ -n "${HELPER_BEFORE[$h]}" ] && [ "$(helper_sum "$h")" != "${HELPER_BEFORE[$h]}" ] && systemctl is-active --quiet "$h.service"; then
+		run systemctl try-restart "$h.service"
+	fi
+done
 # The HA controller (only on a node of a pair: the unit's condition) keeps
 # running through an upgrade unless its binary or unit changed.
 if [ -f "$HA_NODE" ]; then
