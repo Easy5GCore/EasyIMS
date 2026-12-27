@@ -6858,6 +6858,60 @@
         ],
         "type": "object"
       },
+      "ConfigOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "edit_via": {
+            "description": "Operation ids that create, change or delete this override",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "component_draft: an open Advanced-mode draft of a component; hand_edit: a live file edited by hand (a deployment keeps it); sysctl: the operator's kernel parameters; routing_advanced: the extra FRR lines of the network model",
+            "enum": [
+              "component_draft",
+              "hand_edit",
+              "sysctl",
+              "routing_advanced"
+            ],
+            "type": "string"
+          },
+          "read_only": {
+            "description": "True: this node cannot change it through the API at all",
+            "type": "boolean"
+          },
+          "read_only_why": {
+            "type": "string"
+          },
+          "stale": {
+            "description": "A draft file was made against an older live file and rebased onto it",
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "target": {
+            "description": "The component, file or setting the override is on",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "target",
+          "summary",
+          "edit_via",
+          "read_only"
+        ],
+        "type": "object"
+      },
       "CoreAck": {
         "additionalProperties": false,
         "properties": {
@@ -25081,6 +25135,147 @@
         ],
         "type": "object"
       },
+      "RenderedFile": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RenderedFile.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "component": {
+            "description": "The configuration-engine component the file belongs to (empty: a host file the engine does not manage)",
+            "examples": [
+              "pcscf"
+            ],
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "drift": {
+            "type": "boolean"
+          },
+          "edit": {
+            "description": "How an admin changes this file",
+            "enum": [
+              "component_draft",
+              "plan",
+              "read_only"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "description": "ims: a service or host file of the plan; network: a file of the host network (networkd, firewall, FRR, sysctl)",
+            "enum": [
+              "ims",
+              "network"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "examples": [
+              "kamailio"
+            ],
+            "type": "string"
+          },
+          "live": {
+            "description": "The live file (secrets masked); absent with hashes_only",
+            "type": "string"
+          },
+          "live_exists": {
+            "type": "boolean"
+          },
+          "live_sha256": {
+            "description": "sha256 of the live file as masked here (empty: absent)",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "path": {
+            "examples": [
+              "/etc/kamailio_pcscf/kamailio.cfg"
+            ],
+            "type": "string"
+          },
+          "rendered": {
+            "description": "The rendering (secrets masked); absent with hashes_only",
+            "type": "string"
+          },
+          "rendered_sha256": {
+            "description": "sha256 of the rendering as masked here",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes of the rendering",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "The live file against the rendering",
+            "enum": [
+              "in_sync",
+              "hand_edited",
+              "conflict",
+              "render_pending",
+              "missing",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "language",
+          "state",
+          "drift",
+          "rendered_sha256",
+          "live_exists",
+          "size",
+          "edit"
+        ],
+        "type": "object"
+      },
+      "RenderedView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RenderedView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/RenderedFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deployed",
+          "files"
+        ],
+        "type": "object"
+      },
       "RestartInBody": {
         "additionalProperties": false,
         "properties": {
@@ -39186,6 +39381,136 @@
           "config"
         ],
         "x-permission": "config.read"
+      }
+    },
+    "/config/overrides": {
+      "get": {
+        "description": "Read only. Each entry names the operations that create, change or delete it (the existing draft, review and deploy flow; nothing here bypasses it). Works on a standby with the owner token (open drafts are the active node's, so they are absent there). Needs config.read.",
+        "operationId": "listConfigOverrides",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigOverride"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What an admin added on top of the rendering: Advanced drafts, hand edits, sysctl, extra FRR lines",
+        "tags": [
+          "config"
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
+      }
+    },
+    "/config/rendered": {
+      "get": {
+        "description": "Renders the plan in force (the site last deployed; nothing is written) and sets each file against the live one: content (secrets masked), sha256 of both, and the state (in_sync, hand_edited, conflict, render_pending, missing, removed). A hand edit that a deployment keeps or merges is hand_edited; the rendering shown is EasyIMS's own, before any merge. It includes the host network files (networkd, firewall, FRR, sysctl). Works on a standby with the owner token. Needs config.read.",
+        "operationId": "listRenderedFiles",
+        "parameters": [
+          {
+            "description": "Leave out the rendered and live texts: hashes and states only",
+            "explode": false,
+            "in": "query",
+            "name": "hashes_only",
+            "schema": {
+              "description": "Leave out the rendered and live texts: hashes and states only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Every file the plan in force renders, read only, against the live file",
+        "tags": [
+          "config"
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
+      }
+    },
+    "/config/rendered/file": {
+      "get": {
+        "description": "404 when the plan in force does not render that path. Works on a standby with the owner token. Needs config.read.",
+        "operationId": "getRenderedFile",
+        "parameters": [
+          {
+            "description": "Absolute path of a rendered file",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Absolute path of a rendered file",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedFile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One rendered file with its text and the live text",
+        "tags": [
+          "config"
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
       }
     },
     "/config/revisions/{id}": {
