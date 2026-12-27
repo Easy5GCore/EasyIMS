@@ -329,7 +329,7 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # sqlite3: full backups copy the SMSC's, Asterisk's and Grafana's SQLite
 # databases with its online backup, consistent while they run.
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
-HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump sqlite3 wireguard-tools)
+HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny dnsutils ca-certificates curl tcpdump sqlite3 wireguard-tools)
 IMS_PKGS=(
 	kamailio kamailio-ims-modules kamailio-mysql-modules kamailio-tls-modules
 	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules

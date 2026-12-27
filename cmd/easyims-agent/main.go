@@ -89,6 +89,9 @@ func run(cfgPath, serviceUser string) error {
 	if err := relenv.PrepareDirs(relenv.New(cfg), gid); err != nil {
 		log.Warn("host jobs unavailable", "err", err)
 	} else {
+		if err := relenv.Diag(cfg, gid).PrepareDirs(); err != nil {
+			log.Warn("diagnostics output directories", "err", err)
+		}
 		srv.SetHostjobs(relenv.Executor(cfg))
 		srv.SetOSNode(relenv.OSNode(cfg))
 	}

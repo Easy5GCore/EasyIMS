@@ -17,6 +17,7 @@ import { OSSettingsTab } from "@/components/system/OSSettings";
 import { PageDrafts } from "@/components/layout/PageDrafts";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { describeSystemChange, systemHistoryGroups } from "@/lib/systemhistory";
+import { DiagnosticsTab } from "@/components/system/DiagnosticsTab";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -42,8 +43,8 @@ import {
 import { withBase } from "@/lib/env";
 import { useLiveQuery } from "@/lib/live";
 
-type Tab = "time" | "host" | "os" | "tls" | "backup";
-const tabs: Tab[] = ["time", "host", "os", "tls", "backup"];
+type Tab = "time" | "host" | "os" | "tls" | "diag" | "backup";
+const tabs: Tab[] = ["time", "host", "os", "tls", "diag", "backup"];
 
 /** validateSystemSearch keeps a known tab (/system?tab=backup), so docs and other pages can link to it. */
 export function validateSystemSearch(s: Record<string, unknown>): {
@@ -710,10 +711,16 @@ export function SystemPage() {
   const can = useCan();
   const write = can("system.write");
   const backups = can("backup.full");
+  // Diagnostics needs diag.run (admin and operator).
+  const diag = can("diag.run");
   const search = useSearch({ strict: false }) as { tab?: Tab };
   const navigate = useNavigate();
   const tab: Tab =
-    search.tab && (search.tab !== "backup" || backups) ? search.tab : "time";
+    search.tab &&
+    (search.tab !== "backup" || backups) &&
+    (search.tab !== "diag" || diag)
+      ? search.tab
+      : "time";
   const setTab = (t: Tab) =>
     void navigate({
       to: "/system",
@@ -725,7 +732,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Clock className="size-4.5" />}
         title="System"
-        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, storage, swap, kernel parameters and SSH access, the GUI's certificate, and backups."
+        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, storage, swap, kernel parameters and SSH access, the GUI's certificate, diagnostics (ping, traceroute, packet capture, support bundle), and backups."
         actions={
           <>
           <AuditHistoryButton
@@ -743,6 +750,7 @@ export function SystemPage() {
               { value: "host", label: "Host" },
               { value: "os", label: "Operating system" },
               { value: "tls", label: "Certificate" },
+              ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
               ...(backups
                 ? [{ value: "backup" as const, label: "Backup & restore" }]
                 : []),
@@ -759,6 +767,7 @@ export function SystemPage() {
         </PageDrafts>
       )}
       {tab === "tls" && <TLSTab write={write} />}
+      {tab === "diag" && <DiagnosticsTab />}
       {tab === "backup" && <BackupTab />}
     </Page>
   );
