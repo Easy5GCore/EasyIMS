@@ -106,6 +106,8 @@ var standbyScopeOps = map[string]bool{
 	"discardStagedTLS":  true,
 	"activateTLS":       true,
 	"createOwnerPinAck": true,
+	// Both nodes' addresses and pins, read only, owner token only: how EasyManager finds the active node.
+	"getOwnerNodes": true,
 }
 
 // scopedAdapter drops the operations outside the scope when they register:

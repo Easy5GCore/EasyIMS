@@ -45,6 +45,13 @@ func (f *scopeVerifier) VerifyToken(_ context.Context, tok, _ string, _ auth.Per
 	return nil, auth.ErrUnauthenticated
 }
 
+func (f *scopeVerifier) OwnerNodes(context.Context) (*owner.PairNodes, error) {
+	return &owner.PairNodes{Nodes: []owner.PairNode{
+		{Letter: "a", Name: "ims-a", URL: "https://192.0.2.10:8443", Fingerprint: "AA:BB"},
+		{Letter: "b", Name: "ims-b", URL: "https://192.0.2.11:8443", Fingerprint: "CC:DD"},
+	}}, nil
+}
+
 func (f *scopeVerifier) OwnerRecord(context.Context) (*owner.Record, error) { return f.rec, nil }
 
 // scopeAgent answers the agent calls the scope's operations make and records them.
@@ -357,5 +364,21 @@ func TestStandbyScopeRoutesConfigViews(t *testing.T) {
 	}
 	if w := r.do("POST", "/api/v1/owner/pins/ack", `{"spki":"x"}`, "edns_owner"); strings.Contains(w.Body.String(), "ha.standby") {
 		t.Errorf("POST /owner/pins/ack: %d %s", w.Code, w.Body)
+	}
+}
+
+// A standby answers GET /owner/nodes to the owner token, from the replica:
+// how EasyManager finds the active node when its claimed node is the standby.
+func TestStandbyScopeServesOwnerNodes(t *testing.T) {
+	r := newScopeRig(t)
+	w := r.do("GET", "/api/v1/owner/nodes", "", "eims_owner")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "https://192.0.2.10:8443") || !strings.Contains(w.Body.String(), "https://192.0.2.11:8443") {
+		t.Fatalf("owner token: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/owner/nodes", "", "eims_other"); w.Code != 403 {
+		t.Errorf("another account's token: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/owner/nodes", "", ""); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
 	}
 }

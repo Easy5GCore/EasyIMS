@@ -161,6 +161,17 @@ func (a *standbyAuth) OwnerRecord(ctx context.Context) (*owner.Record, error) {
 	return o.Current(ctx)
 }
 
+// OwnerNodes reads both nodes' rows from the replica.
+func (a *standbyAuth) OwnerNodes(ctx context.Context) (*owner.PairNodes, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	o := a.owner
+	a.mu.Unlock()
+	return o.Nodes(ctx)
+}
+
 func (a *standbyAuth) Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error) {
 	c, err := a.get(ctx)
 	if err != nil {

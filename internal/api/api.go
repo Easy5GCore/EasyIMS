@@ -131,6 +131,12 @@ type StandbyVerifier interface {
 	VerifyToken(ctx context.Context, token, ip string, perm auth.Permission) (*auth.Principal, error)
 }
 
+// StandbyNodes is a StandbyVerifier that also reads both nodes' rows
+// (GET /owner/nodes) from the replica.
+type StandbyNodes interface {
+	OwnerNodes(ctx context.Context) (*owner.PairNodes, error)
+}
+
 // StandbyOwner is a StandbyVerifier that also reads the owner record from
 // the replica: an owned node leaves only with the owner token, and the
 // standby node scope takes only the owner's.

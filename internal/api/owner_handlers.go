@@ -499,19 +499,30 @@ func (s *Server) registerOwner() {
 			if err := s.ownerReady(); err != nil {
 				return nil, err
 			}
-			rec, err := s.d.Owner.Current(ctx)
-			if err != nil {
-				return nil, s.internal(err)
-			}
-			if rec == nil {
-				return nil, problem(http.StatusNotFound, "owner.not_owned", owner.ErrNotOwned.Error())
-			}
-			if !owner.IsOwner(rec, principalFrom(ctx)) {
-				return nil, managedProblem(rec, "only EasyManager (its owner token or a single sign-on session) can list the pair's nodes")
-			}
-			n, err := s.d.Owner.Nodes(ctx)
-			if err != nil {
-				return nil, s.internal(err)
+			var n *owner.PairNodes
+			if sn, ok := s.d.StandbyAuth.(StandbyNodes); ok && s.standby {
+				// A standby answers the owner token only, from the replica.
+				if _, err := s.ownerOnly(ctx, "list the pair's nodes"); err != nil {
+					return nil, err
+				}
+				var err error
+				if n, err = sn.OwnerNodes(ctx); err != nil {
+					return nil, s.internal(err)
+				}
+			} else {
+				rec, err := s.d.Owner.Current(ctx)
+				if err != nil {
+					return nil, s.internal(err)
+				}
+				if rec == nil {
+					return nil, problem(http.StatusNotFound, "owner.not_owned", owner.ErrNotOwned.Error())
+				}
+				if !owner.IsOwner(rec, principalFrom(ctx)) {
+					return nil, managedProblem(rec, "only EasyManager (its owner token or a single sign-on session) can list the pair's nodes")
+				}
+				if n, err = s.d.Owner.Nodes(ctx); err != nil {
+					return nil, s.internal(err)
+				}
 			}
 			s.overlayKeys(n)
 			return &struct{ Body *owner.PairNodes }{Body: n}, nil
