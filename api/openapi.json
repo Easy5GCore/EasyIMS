@@ -34808,7 +34808,8 @@
         "tags": [
           "alerts"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/alerts/channels": {

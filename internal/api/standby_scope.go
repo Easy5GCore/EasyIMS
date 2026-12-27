@@ -110,6 +110,8 @@ var standbyScopeOps = map[string]bool{
 	"getOwnerNodes": true,
 	// This host's node-exporter text, owner token only: EasyManager feeds it to the core's Prometheus.
 	"getNodeMetrics": true,
+	// This node's own active alerts (the OS update report), owner token only: EasyManager's alert engine reads them from every node.
+	"getActiveAlerts": true,
 }
 
 // scopedAdapter drops the operations outside the scope when they register:
@@ -196,6 +198,7 @@ func (s *Server) standbyScope() (http.Handler, map[string]bool) {
 		ns.registerHost()
 		ns.registerOwner()
 		ns.registerNodeMetrics()
+		ns.registerAlerts()
 	})
 	return r, served
 }

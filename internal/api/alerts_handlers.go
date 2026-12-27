@@ -381,6 +381,9 @@ func (s *Server) registerAlerts() {
 			if _, err := require(ctx, auth.PermSystemRead); err != nil {
 				return nil, err
 			}
+			if s.standby {
+				return &struct{ Body []ActiveAlert }{Body: s.standbyActiveAlerts(ctx)}, nil
+			}
 			if err := s.alertsReady(); err != nil {
 				return nil, err
 			}

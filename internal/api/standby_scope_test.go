@@ -21,6 +21,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/haendpoint"
+	"github.com/paulmataruso/easyims/internal/osupdate"
 	"github.com/paulmataruso/easyims/internal/owner"
 )
 
@@ -72,6 +73,8 @@ func scopeAgent(t *testing.T, calls *[]string) *agentapi.Client {
 		switch r.URL.Path {
 		case "/v1/host":
 			_ = json.NewEncoder(w).Encode(agentapi.HostInfo{Hostname: "ims-b"})
+		case "/v1/host/os-updates":
+			_ = json.NewEncoder(w).Encode(osupdate.Report{PolicyOK: true, RebootRequired: true, Services: []string{"kamailio"}})
 		case "/v1/host/reboot":
 			_ = json.NewEncoder(w).Encode(agentapi.RebootResponse{Scheduled: true, InSeconds: 5})
 		default:
@@ -405,5 +408,40 @@ func TestStandbyScopeServesNodeMetrics(t *testing.T) {
 	stub.Close()
 	if w := r.do("GET", "/api/v1/metrics/node", "", "eims_owner"); w.Code != 503 {
 		t.Errorf("exporter down: %d %s", w.Code, w.Body)
+	}
+}
+
+// A standby answers GET /alerts/active to the owner token with the alerts the
+// node can tell about itself (the OS update report), computed at each call:
+// no database, no evaluator, and the since time holds across calls.
+func TestStandbyScopeServesActiveAlerts(t *testing.T) {
+	r := newScopeRig(t)
+	get := func() []ActiveAlert {
+		w := r.do("GET", "/api/v1/alerts/active", "", "eims_owner")
+		if w.Code != 200 {
+			t.Fatalf("owner token: %d %s", w.Code, w.Body)
+		}
+		var out []ActiveAlert
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	a := get()
+	if len(a) != 1 || a[0].Rule != "os_restart_pending" || a[0].Key != "pending" || !a[0].Firing || a[0].Since.IsZero() || a[0].RuleTitle == "" {
+		t.Fatalf("alerts: %+v", a)
+	}
+	if b := get(); len(b) != 1 || !b[0].Since.Equal(a[0].Since) {
+		t.Errorf("since moved between calls: %+v then %+v", a, b)
+	}
+	if w := r.do("GET", "/api/v1/alerts/active", "", "eims_other"); w.Code != 403 {
+		t.Errorf("another account's token: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/alerts/active", "", ""); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
+	}
+	// The channels, rules and history stay with the active node.
+	if w := r.do("GET", "/api/v1/alerts/channels", "", "eims_owner"); w.Code != 503 {
+		t.Errorf("alert channels on a standby: %d", w.Code)
 	}
 }

@@ -23,6 +23,9 @@ type alertRuntime struct {
 	svc *alerts.Service
 	mu  sync.Mutex // guards reg
 	reg alerts.RegTracker
+	// since is when a standby first saw each condition (rule/key), kept in
+	// memory only: a standby has no database to hold alert state in.
+	since map[string]time.Time
 }
 
 func (s *Server) initAlerts() {
@@ -296,4 +299,53 @@ func failedJobEvents(list []jobs.Job, now time.Time, cursor uint64, set bool) ([
 		out = append(out, alerts.Condition{Rule: "job_failed", Key: fmt.Sprintf("job.%d", j.ID), Title: "Job failed: " + j.Title, Detail: detail})
 	}
 	return out, next, true
+}
+
+// standbyActiveAlerts is GET /alerts/active on a standby. The replica is
+// read only, so there is no evaluator, no hold-down and nothing sent: the
+// node's own conditions are computed at each call and EasyManager's alert
+// engine does the rest. Only what the node reports about itself counts: the
+// OS update report. The IMS health checks, backups, test phone and jobs
+// describe the active node's service, which a standby does not run.
+func (s *Server) standbyActiveAlerts(ctx context.Context) []ActiveAlert {
+	out := []ActiveAlert{}
+	if s.d.Agent == nil {
+		return out
+	}
+	octx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	rep, err := s.d.Agent.OSUpdates(octx)
+	cancel()
+	if err != nil || rep == nil || rep.Error != "" || rep.NeedrestartMissing {
+		return out
+	}
+	now := time.Now().UTC()
+	sev, title := alerts.SevInfo, "OS update waiting for a restart or reboot"
+	for _, c := range alerts.Catalog {
+		if c.Info.ID == "os_restart_pending" {
+			sev, title = c.Default.Severity, c.Info.Title
+		}
+	}
+	s.alerts.mu.Lock()
+	defer s.alerts.mu.Unlock()
+	seen := map[string]bool{}
+	if s.alerts.since == nil {
+		s.alerts.since = map[string]time.Time{}
+	}
+	for _, c := range osUpdateConditions(*rep) {
+		k := c.Rule + "/" + c.Key
+		seen[k] = true
+		at, ok := s.alerts.since[k]
+		if !ok {
+			at = now
+			s.alerts.since[k] = at
+		}
+		out = append(out, ActiveAlert{Tracked: alerts.Tracked{Rule: c.Rule, Key: c.Key, Title: c.Title, Detail: c.Detail,
+			Severity: sev, Since: at, Firing: true}, RuleTitle: title})
+	}
+	for k := range s.alerts.since {
+		if !seen[k] {
+			delete(s.alerts.since, k)
+		}
+	}
+	return out
 }
