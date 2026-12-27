@@ -1,8 +1,10 @@
 package backup
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sampleDump = `-- MariaDB dump 10.19  Distrib 10.11.6-MariaDB, for debian-linux-gnu (x86_64)
@@ -127,5 +129,41 @@ func TestParseDumpKeyAndNumbers(t *testing.T) {
 	}})
 	if err != nil || strings.Join(td.PK, ",") != "a,b" || cs[0].S != "1.5e3" || cs[1].S != "-0.25" {
 		t.Fatalf("%+v %+v %v", td, cs, err)
+	}
+}
+
+// mariadb-dump 11.x writes one row per line. A large table must parse in linear time (it was parsed again at every
+// line), and a ';' or quote inside a value must not end the statement.
+func TestParseDumpOneRowPerLineIsLinear(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("CREATE TABLE `t` (\n  `id` int(11) NOT NULL,\n  `s` text,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB;\n")
+	const statements, perStmt = 20, 5000
+	for s := 0; s < statements; s++ {
+		b.WriteString("INSERT INTO `t` VALUES\n")
+		for r := 0; r < perStmt; r++ {
+			sep := ",\n"
+			if r == perStmt-1 {
+				sep = ";\n"
+			}
+			fmt.Fprintf(&b, "(%d,'row; it\\'s \"%d\"),(0,\\'x\\');')%s", s*perStmt+r, r, sep)
+		}
+	}
+	start := time.Now()
+	n := 0
+	err := parseDump(strings.NewReader(b.String()), dumpHandler{Row: func(_ *tableDef, _ []string, r []cell) error {
+		if n == 1 && r[1].S != `row; it's "1"),(0,'x');` {
+			t.Errorf("value = %q", r[1].S)
+		}
+		n++
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != statements*perStmt {
+		t.Fatalf("rows = %d, want %d", n, statements*perStmt)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("parsing %d rows took %s", n, d)
 	}
 }

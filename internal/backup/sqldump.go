@@ -59,6 +59,7 @@ func parseDump(r io.Reader, h dumpHandler) error {
 	var cur *tableDef // CREATE TABLE being read
 	skipDelim := false
 	var pending []byte // an INSERT that goes on over several lines
+	var end stmtEnd    // where the pending INSERT ends
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(line) == 0 && err != nil {
@@ -74,13 +75,17 @@ func parseDump(r io.Reader, h dumpHandler) error {
 		eof := err != nil
 		switch {
 		case pending != nil:
+			// The statement is parsed once, when the line that ends it arrives: mariadb-dump 11.x writes one row
+			// per line, and parsing the whole statement again at every line was quadratic.
 			pending = append(append(pending, '\n'), line...)
-			done, perr := handleInsert(pending, tables, h)
-			if perr != nil {
-				return perr
-			}
-			if done {
-				pending = nil
+			if end.feed(line) {
+				done, perr := handleInsert(pending, tables, h)
+				if perr != nil {
+					return perr
+				}
+				if done {
+					pending = nil
+				}
 			}
 		case skipDelim:
 			if bytes.HasPrefix(line, []byte("DELIMITER ;")) && len(bytes.TrimSpace(line)) == len("DELIMITER ;") {
@@ -113,6 +118,11 @@ func parseDump(r io.Reader, h dumpHandler) error {
 				cur = &tableDef{Name: name}
 			}
 		case bytes.HasPrefix(line, []byte("INSERT ")) || bytes.HasPrefix(line, []byte("REPLACE ")):
+			end = stmtEnd{}
+			if !end.feed(line) {
+				pending = append([]byte(nil), line...)
+				break
+			}
 			done, perr := handleInsert(line, tables, h)
 			if perr != nil {
 				return perr
@@ -486,4 +496,30 @@ func (p *sqlScanner) str() (cell, error) {
 		}
 	}
 	return cell{}, errIncomplete
+}
+
+// stmtEnd follows quoting over the lines of a statement and reports the ';' that ends it.
+type stmtEnd struct {
+	q   byte // the open quote, or 0
+	esc bool // the last byte was a backslash inside a quote
+}
+
+func (e *stmtEnd) feed(s []byte) bool {
+	for _, c := range s {
+		switch {
+		case e.esc:
+			e.esc = false
+		case e.q != 0:
+			if c == '\\' && e.q != '`' {
+				e.esc = true
+			} else if c == e.q {
+				e.q = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			e.q = c
+		case c == ';':
+			return true
+		}
+	}
+	return false
 }
