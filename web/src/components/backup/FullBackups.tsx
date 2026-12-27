@@ -40,6 +40,7 @@ import {
   UploadProgress,
   type RestoreTicket,
 } from "./common";
+import { MockRestoreItems } from "./MockRestoreItems";
 import { RestorePhases } from "./RestoreProgress";
 import { ScheduledBackups } from "./ScheduledBackups";
 import { withBase } from "@/lib/env";
@@ -697,6 +698,7 @@ function RestoreDialog({
                 </tbody>
               </Table>
             </div>
+            <MockRestoreItems stage={ins.stage} />
             <Callout tone="err" title="What happens">
               <ol className="list-decimal space-y-0.5 pl-4">
                 <li>

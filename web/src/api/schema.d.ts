@@ -764,6 +764,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/full/inspect/{stage}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mock restore: every file, table and secret the verified backup would change, with a status (added, removed, changed, unchanged, kept). Nothing is restored. */
+        get: operations["listFullBackupItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/inspect/{stage}/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mock restore: one item as this host has it now and as the backup would make it, as text for a side-by-side diff. Secrets are masked. The id is URL-escaped. */
+        get: operations["getFullBackupItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/full/restore": {
         parameters: {
             query?: never;
@@ -13748,6 +13782,57 @@ export interface components {
              */
             test_phone?: number;
         };
+        MockItem: {
+            /** @description The text of both sides can be shown side by side (false for binary data) */
+            diffable: boolean;
+            /** @enum {string} */
+            group: "files" | "database" | "secrets";
+            /** @description Opaque, stable for the stage; escape it in a URL */
+            id: string;
+            /** @description What it is: file, hss_subscribers, users, ims-config, sqlite, directory, kek... */
+            kind: string;
+            name: string;
+            /**
+             * @description added: in the backup, not on this host. removed: on this host, not in the backup, and a restore removes it. kept: a restore keeps this host's own
+             * @enum {string}
+             */
+            status: "added" | "removed" | "changed" | "unchanged" | "kept";
+            summary: string;
+        };
+        MockItemDiff: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MockItemDiff.json
+             */
+            readonly $schema?: string;
+            /** @description As the backup holds it */
+            backup: string;
+            /** @description This host now */
+            current: string;
+            id: string;
+            /**
+             * @description The Monaco language id for the diff editor
+             * @enum {string}
+             */
+            language: "yaml" | "json" | "ini" | "shell" | "xml" | "sql" | "text";
+            /** @description Secrets in the text are shown as placeholders */
+            masked: boolean;
+            name: string;
+            note: string;
+            /** @description A side was cut at 1 MiB */
+            truncated: boolean;
+        };
+        MockItems: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MockItems.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["MockItem"][];
+            stage: string;
+        };
         ModuleState: {
             condition?: string[];
             file?: string;
@@ -21625,6 +21710,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listFullBackupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockItems"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getFullBackupItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage: string;
+                /** @description An item id from the list, URL-escaped */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockItemDiff"];
+                };
             };
             /** @description Error */
             default: {

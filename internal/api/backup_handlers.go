@@ -340,6 +340,36 @@ func (s *Server) registerBackup() {
 			return nil, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "listFullBackupItems", Method: http.MethodGet, Path: "/backups/full/inspect/{stage}/items",
+		Summary: "Mock restore: every file, table and secret the verified backup would change, with a status (added, removed, changed, unchanged, kept). Nothing is restored.", Tags: tags},
+		func(ctx context.Context, in *struct {
+			Stage string `path:"stage" maxLength:"64"`
+		}) (*struct{ Body agentapi.MockItems }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			res, err := s.d.Agent.BackupItems(ctx, in.Stage)
+			if err != nil {
+				return nil, s.backupErr(err)
+			}
+			return &struct{ Body agentapi.MockItems }{Body: *res}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "getFullBackupItem", Method: http.MethodGet, Path: "/backups/full/inspect/{stage}/items/{id}",
+		Summary: "Mock restore: one item as this host has it now and as the backup would make it, as text for a side-by-side diff. Secrets are masked. The id is URL-escaped.", Tags: tags},
+		func(ctx context.Context, in *struct {
+			Stage string `path:"stage" maxLength:"64"`
+			ID    string `path:"id" maxLength:"1200" doc:"An item id from the list, URL-escaped"`
+		}) (*struct{ Body agentapi.MockItemDiff }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			res, err := s.d.Agent.BackupItem(ctx, in.Stage, in.ID)
+			if err != nil {
+				return nil, s.backupErr(err)
+			}
+			return &struct{ Body agentapi.MockItemDiff }{Body: *res}, nil
+		})
+
 	type fullRestoreInput struct {
 		Body struct {
 			Stage           string `json:"stage" maxLength:"64" doc:"From the inspection"`

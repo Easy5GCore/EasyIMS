@@ -94,6 +94,39 @@ type BackupInspection struct {
 	Warnings []string           `json:"warnings"`
 }
 
+// MockItem is one thing a restore of a staged backup would change: a
+// file, a table of a database, a secret.
+type MockItem struct {
+	ID       string `json:"id" doc:"Opaque, stable for the stage; escape it in a URL"`
+	Group    string `json:"group" enum:"files,database,secrets"`
+	Kind     string `json:"kind" doc:"What it is: file, hss_subscribers, users, ims-config, sqlite, directory, kek..."`
+	Name     string `json:"name"`
+	Status   string `json:"status" enum:"added,removed,changed,unchanged,kept" doc:"added: in the backup, not on this host. removed: on this host, not in the backup, and a restore removes it. kept: a restore keeps this host's own"`
+	Diffable bool   `json:"diffable" doc:"The text of both sides can be shown side by side (false for binary data)"`
+	Summary  string `json:"summary"`
+}
+
+// MockItems are the items of a staged backup, changed ones first.
+type MockItems struct {
+	Stage string     `json:"stage"`
+	Items []MockItem `json:"items"`
+}
+
+// MockItemDiff is one item rendered on both sides: this host as it is
+// now, and as the backup would make it. Secrets are masked; a masked
+// value shows as «secret 1a2b3c4d» on both sides, so a changed secret
+// differs and an unchanged one is equal.
+type MockItemDiff struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Language  string `json:"language" enum:"yaml,json,ini,shell,xml,sql,text" doc:"The Monaco language id for the diff editor"`
+	Current   string `json:"current" doc:"This host now"`
+	Backup    string `json:"backup" doc:"As the backup holds it"`
+	Masked    bool   `json:"masked" doc:"Secrets in the text are shown as placeholders"`
+	Truncated bool   `json:"truncated" doc:"A side was cut at 1 MiB"`
+	Note      string `json:"note"`
+}
+
 // RestoreStartRequest starts a full restore of a staged backup.
 type RestoreStartRequest struct {
 	Stage           string `json:"stage"`
@@ -284,6 +317,18 @@ func (c *Client) PruneBackups(ctx context.Context, kind string, keep int) ([]str
 func (c *Client) InspectBackup(ctx context.Context, req BackupInspectRequest) (*BackupInspection, error) {
 	var out BackupInspection
 	return &out, c.do(ctx, http.MethodPost, "/v1/backup/inspect", req, &out)
+}
+
+// BackupItems lists what restoring a staged backup would change.
+func (c *Client) BackupItems(ctx context.Context, stage string) (*MockItems, error) {
+	var out MockItems
+	return &out, c.do(ctx, http.MethodGet, "/v1/backup/items?"+url.Values{"stage": {stage}}.Encode(), nil, &out)
+}
+
+// BackupItem renders one item of a staged backup on both sides.
+func (c *Client) BackupItem(ctx context.Context, stage, id string) (*MockItemDiff, error) {
+	var out MockItemDiff
+	return &out, c.do(ctx, http.MethodGet, "/v1/backup/item?"+url.Values{"stage": {stage}, "id": {id}}.Encode(), nil, &out)
 }
 
 // StartRestore starts restoring a staged full backup.

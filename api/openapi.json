@@ -18146,6 +18146,149 @@
         ],
         "type": "object"
       },
+      "MockItem": {
+        "additionalProperties": false,
+        "properties": {
+          "diffable": {
+            "description": "The text of both sides can be shown side by side (false for binary data)",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "files",
+              "database",
+              "secrets"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque, stable for the stage; escape it in a URL",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: file, hss_subscribers, users, ims-config, sqlite, directory, kek...",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "added: in the backup, not on this host. removed: on this host, not in the backup, and a restore removes it. kept: a restore keeps this host's own",
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "unchanged",
+              "kept"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "kind",
+          "name",
+          "status",
+          "diffable",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "MockItemDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MockItemDiff.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backup": {
+            "description": "As the backup holds it",
+            "type": "string"
+          },
+          "current": {
+            "description": "This host now",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "description": "The Monaco language id for the diff editor",
+            "enum": [
+              "yaml",
+              "json",
+              "ini",
+              "shell",
+              "xml",
+              "sql",
+              "text"
+            ],
+            "type": "string"
+          },
+          "masked": {
+            "description": "Secrets in the text are shown as placeholders",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "truncated": {
+            "description": "A side was cut at 1 MiB",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "current",
+          "backup",
+          "masked",
+          "truncated",
+          "note"
+        ],
+        "type": "object"
+      },
+      "MockItems": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MockItems.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MockItem"
+            },
+            "type": "array"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "items"
+        ],
+        "type": "object"
+      },
       "ModuleState": {
         "additionalProperties": false,
         "properties": {
@@ -36980,6 +37123,103 @@
           }
         },
         "summary": "Forget a verified backup that won't be restored (the preview was closed), with its uploaded file",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/inspect/{stage}/items": {
+      "get": {
+        "operationId": "listFullBackupItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockItems"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mock restore: every file, table and secret the verified backup would change, with a status (added, removed, changed, unchanged, kept). Nothing is restored.",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/inspect/{stage}/items/{id}": {
+      "get": {
+        "operationId": "getFullBackupItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "An item id from the list, URL-escaped",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "An item id from the list, URL-escaped",
+              "maxLength": 1200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockItemDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mock restore: one item as this host has it now and as the backup would make it, as text for a side-by-side diff. Secrets are masked. The id is URL-escaped.",
         "tags": [
           "backup"
         ],

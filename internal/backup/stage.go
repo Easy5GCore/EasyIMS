@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
@@ -28,6 +29,11 @@ type stage struct {
 	expires time.Time
 	upload  string
 	name    string
+	// mask hides secrets in the mock restore: its key lives in memory
+	// only, for this stage.
+	mask    *masker
+	itemsMu sync.Mutex
+	items   *stageItems
 }
 
 type stagedEntry struct {
@@ -156,7 +162,7 @@ func (e *Engine) Inspect(ctx context.Context, upload, name, passphrase string) (
 	if err != nil {
 		return nil, err
 	}
-	st := &stage{id: id, sp: sp, m: m, upload: upload, name: name}
+	st := &stage{id: id, sp: sp, m: m, upload: upload, name: name, mask: newMasker(newMaskKey())}
 	ok := false
 	defer func() {
 		if !ok {

@@ -13,6 +13,7 @@ GUI under **Docs → Operations → Backup and restore**.
 - [Keeping backups](#keeping-backups)
 - [Scheduled and off-host backups](#scheduled-and-off-host-backups)
 - [Restoring a full backup](#restoring-a-full-backup)
+- [Mock restore](#mock-restore)
 - [Moving EasyIMS to a new host](#moving-easyims-to-a-new-host)
 - [Subscriber backups](#subscriber-backups)
 - [Importing subscribers from an Open5GS dump](#importing-subscribers-from-an-open5gs-dump)
@@ -186,6 +187,33 @@ into the editor** (then review and apply as usual, with the automatic rollback) 
 If you edited configuration files by hand (Advanced mode), the restored history keeps those edits,
 and the deployment merges them as on the backup's host. Live files the restored history doesn't
 know (changed on this host after the backup, or a new host's defaults) are replaced.
+
+## Mock restore
+
+The preview of a full restore also lists, item by item, what the restore would change, before
+anything is restored. **Items** shows every file, database table and secret in the backup with a
+status: **Added** (in the backup, not on this host), **Removed** (on this host, not in the backup,
+and the restore removes it), **Changed**, **Unchanged**, or **Kept** (the restore keeps this host's
+own: the listen address, the firewall, network change records, files only this host has). Changed,
+added and removed items show by default; **Show All** adds the rest. Click a row for a read-only
+side-by-side diff: **Now** on the left, **Backup** on the right.
+
+The items are the files restored against the live files, one item per database table (HSS and IMS
+subscribers, the AUC, users, API tokens, settings, plan and settings versions, MMTel, the Kamailio
+databases), the Kamailio, Asterisk, MMTel and SMSC configuration files the restored plan would
+deploy, the SQLite databases (compared by size and sha256) and the key-encryption key. Database
+rows are sorted by primary key, one line per row as `column=value`.
+
+Nothing is restored and no dump is loaded into any database, not even a temporary one: the backup
+side is read from the dump text inside the staged backup, and the current side from a fresh
+read-only dump of the live database, parsed as it streams and never written to disk. Secrets (SIM
+keys, passwords, password hashes, token hashes, PSKs, private keys, the KEK) are never shown: each
+becomes `«secret 1a2b3c4d»`, the start of an HMAC under a random key that exists only in the agent's
+memory for that preview. A changed secret shows as changed, an unchanged one as equal. A
+certificate shows its subject, SANs, expiry and public-key pin; a key file only its type and
+fingerprint. Each side is cut at 1 MiB (the diff says so), and binary files show their size and
+sha256. The API is `GET /backups/full/inspect/{stage}/items` and `.../items/{id}` (the id is
+URL-escaped), with the permission `backup.full`; closing the preview drops the stage.
 
 ## Moving EasyIMS to a new host
 

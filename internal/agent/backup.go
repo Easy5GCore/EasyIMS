@@ -30,6 +30,8 @@ func (s *Server) backupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backup/delete", s.withBackup(s.handleBackupDelete))
 	mux.HandleFunc("POST /v1/backup/prune", s.withBackup(s.handleBackupPrune))
 	mux.HandleFunc("POST /v1/backup/inspect", s.withBackup(s.handleBackupInspect))
+	mux.HandleFunc("GET /v1/backup/items", s.withBackup(s.handleBackupItems))
+	mux.HandleFunc("GET /v1/backup/item", s.withBackup(s.handleBackupItem))
 	mux.HandleFunc("POST /v1/backup/discard", s.withBackup(s.handleBackupDiscard))
 	mux.HandleFunc("POST /v1/backup/restore", s.withBackup(s.handleRestoreStart))
 	s.targetRoutes(mux)
@@ -231,6 +233,27 @@ func (s *Server) handleBackupInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.backup.Inspect(r.Context(), req.Upload, req.Name, req.Passphrase)
+	if err != nil {
+		backupErr(w, err)
+		return
+	}
+	writeJSON(w, out)
+}
+
+// handleBackupItems lists what restoring a staged backup would change
+// (a mock restore: nothing is restored or loaded anywhere).
+func (s *Server) handleBackupItems(w http.ResponseWriter, r *http.Request) {
+	out, err := s.backup.Items(r.Context(), r.URL.Query().Get("stage"))
+	if err != nil {
+		backupErr(w, err)
+		return
+	}
+	writeJSON(w, out)
+}
+
+// handleBackupItem renders one item of a staged backup on both sides.
+func (s *Server) handleBackupItem(w http.ResponseWriter, r *http.Request) {
+	out, err := s.backup.Item(r.Context(), r.URL.Query().Get("stage"), r.URL.Query().Get("id"))
 	if err != nil {
 		backupErr(w, err)
 		return
