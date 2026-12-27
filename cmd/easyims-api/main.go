@@ -528,7 +528,7 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { modeChanged.Store(true); stop() })
 	errCh := make(chan error, 1)
 	go func() {
 		serve, err := serveFunc(srv, cfg, tlsStore, log)

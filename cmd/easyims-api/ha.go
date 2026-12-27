@@ -70,7 +70,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
-	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { changed.Store(true); stop() })
 	go func() {
 		if ctl.Watch(ctx, false) {
 			log.Info("this node is now active or no longer in a pair: restarting in normal mode")
