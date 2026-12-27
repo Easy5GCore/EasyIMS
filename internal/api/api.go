@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
@@ -112,7 +113,9 @@ type Deps struct {
 	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
 	// answer 503).
 	OSNode *osnode.Manager
-	HA     hactl.Control
+	// Diag is the diagnostics toolbox (ping, traceroute, dig, capture, support bundle); nil: /diag answers 503.
+	Diag *diag.Manager
+	HA   hactl.Control
 	// StandbyAuth checks an administrator's credentials on a standby node
 	// (its Leave the pair dialog; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
@@ -363,6 +366,7 @@ func (s *Server) handler() http.Handler {
 		s.registerReboot()
 		s.registerReleases()
 		s.registerOSNode()
+		s.registerDiag()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()

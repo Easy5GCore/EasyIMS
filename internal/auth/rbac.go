@@ -56,6 +56,11 @@ const (
 	PermVoicemailContent Permission = "voicemail.content"
 	// PermSystemPower reboots the host and installs or rolls back a release. Admin only.
 	PermSystemPower Permission = "system.power"
+	// PermDiagRun runs the node's diagnostic tools (ping, traceroute, dig, port checks,
+	// interface and socket dumps, journal reads, a packet capture) and builds and downloads
+	// the support bundle. A capture holds subscriber traffic and a bundle holds the
+	// configuration, so it is admin and operator only.
+	PermDiagRun Permission = "diag.run"
 	// PermHARead views the high-availability status (viewer and up);
 	// PermHAWrite switches the pair over, sets maintenance mode and pairs
 	// nodes. Admin only.
@@ -100,6 +105,7 @@ var AllPermissions = []struct {
 	{PermTestPhoneManage, "Change the built-in test phone's settings, run it now, and reset its test lines"},
 	{PermVoicemailContent, "Play, download and delete voicemail messages and see who left them (every access is audited)"},
 	{PermSystemPower, "Reboot the host and install or roll back a release (ends every call and registration; every reboot and upgrade is audited)"},
+	{PermDiagRun, "Run the diagnostic tools (ping, traceroute, dig, port check, packet capture, journal reads) and build and download the support bundle (a capture holds subscriber traffic)"},
 	{PermHARead, "View the high-availability status of the IMS pair"},
 	{PermHAWrite, "Switch the IMS pair over, set maintenance mode, pair and unpair nodes (a switchover moves the service addresses and ends calls in progress)"},
 }
@@ -125,7 +131,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport, PermTestPhoneRead, PermTestPhoneManage,
-			PermMMSRead, PermMMSManage, PermHARead,
+			PermMMSRead, PermMMSManage, PermHARead, PermDiagRun,
 		},
 	},
 	{
