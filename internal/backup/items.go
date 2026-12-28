@@ -357,7 +357,7 @@ func (b *itemBuilder) fileItem(id, name string, bak, cur side, kept bool, keptWh
 		it.bak = binarySummary(bak)
 		it.cur = binarySummary(cur)
 		it.note = "Binary file: compared by size and sha256."
-		it.meta.Summary = fmt.Sprintf("binary: backup %s, now %s", sideSize(bak), sideSize(cur))
+		it.meta.Summary = fmt.Sprintf("Binary. Backup: %s. Now: %s", sideSize(bak), sideSize(cur))
 		if kept {
 			it.meta.Summary = "Kept: " + keptWhy + "; " + it.meta.Summary
 		}
@@ -559,7 +559,7 @@ func (b *itemBuilder) files() error {
 		default:
 			it.meta.Status = StatusUnchanged
 		}
-		it.meta.Summary = fmt.Sprintf("backup %d files: %d new on this host, %d changed, %d identical; %d only on this host (a restore leaves them)", total, a.added, a.changed, a.same, a.hostOnly)
+		it.meta.Summary = fmt.Sprintf("Backup: %d files (%d not on this host, %d changed, %d identical); %d only on this host (a restore leaves them)", total, a.added, a.changed, a.same, a.hostOnly)
 		it.bak = it.meta.Summary
 		it.cur = fmt.Sprintf("%d files here that the backup also holds, %d only here", a.changed+a.same, a.hostOnly)
 		it.note = "Many files: summarised, not shown one by one."
@@ -607,7 +607,7 @@ func (b *itemBuilder) sqlite() error {
 		default:
 			it.meta.Status = StatusChanged
 		}
-		it.meta.Summary = fmt.Sprintf("backup %s, now %s", sideSize(bak), sideSize(cur))
+		it.meta.Summary = fmt.Sprintf("Backup: %s. Now: %s", sideSize(bak), sideSize(cur))
 		b.add(it)
 	}
 	return nil
@@ -1046,7 +1046,7 @@ func tableSummary(cur, bak *renderedTable) string {
 		}
 		return t.n
 	}
-	s := fmt.Sprintf("backup %d, now %d", n(bak), n(cur))
+	s := fmt.Sprintf("Backup: %d, now: %d", n(bak), n(cur))
 	if cur == nil || bak == nil || !cur.sorted || !bak.sorted {
 		if (cur != nil && cur.overflow) || (bak != nil && bak.overflow) {
 			s += " rows (too many to list in full)"
@@ -1073,7 +1073,7 @@ func tableSummary(cur, bak *renderedTable) string {
 			removed++
 		}
 	}
-	return fmt.Sprintf("%s: %d added, %d removed, %d changed", s, added, removed, changed)
+	return fmt.Sprintf("%s (%d only in the backup, %d only now, %d changed)", s, added, removed, changed)
 }
 
 // tableText is the text of a table: its columns, then one line per row.

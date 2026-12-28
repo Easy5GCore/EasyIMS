@@ -209,10 +209,10 @@ func TestItemsStatusesAndRendering(t *testing.T) {
 	if ids["f:/var/lib/easyims/data.bin"].Diffable {
 		t.Error("binary file is diffable")
 	}
-	if g := ids["db:ims_hss_db.subscriber"]; !strings.Contains(g.Summary, "backup 3, now 3") || !strings.Contains(g.Summary, "1 changed") {
+	if g := ids["db:ims_hss_db.subscriber"]; !strings.Contains(g.Summary, "Backup: 3, now: 3") || !strings.Contains(g.Summary, "1 changed") {
 		t.Errorf("summary %q", g.Summary)
 	}
-	if g := ids["db:easyims.users"]; !strings.Contains(g.Summary, "backup 1, now 2") || !strings.Contains(g.Summary, "1 removed") {
+	if g := ids["db:easyims.users"]; !strings.Contains(g.Summary, "Backup: 1, now: 2") || !strings.Contains(g.Summary, "1 only now") {
 		t.Errorf("summary %q", g.Summary)
 	}
 	// Sorted: changed, added and removed, then kept, then unchanged.
