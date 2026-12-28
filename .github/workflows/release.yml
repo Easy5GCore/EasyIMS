@@ -19,7 +19,7 @@ jobs:
       # Same toolchains as ci.yml. `make build` also builds the bundled SMSC and
       # MMSC (packaging/vectorcore-*/build.sh): they use this Go toolchain and
       # `patch`, which the runner image has.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
