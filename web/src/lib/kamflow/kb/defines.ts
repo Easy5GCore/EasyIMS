@@ -457,6 +457,12 @@ export const defines: DefineDoc[] = [
     setting: SETUP + " → Addresses → IPsec → Port pairs (default 10)",
   },
   {
+    name: "PCSCF_SIP_PORT",
+    summary:
+      "P-CSCF: its plain SIP port. A REGISTER received on any other port came over the UE's IPsec SA, so its 401 or other error reply goes back over that SA with `ipsec_forward()`; an initial REGISTER on this port has no SA and is answered in the clear.",
+    setting: SETUP + " → Addresses → SIP port",
+  },
+  {
     name: "IPSEC_DELETE_UNUSED_TUNNELS",
     summary:
       "P-CSCF: flag 1 to `ipsec_create()`: delete the UE's unused tunnels before creating new SAs on each 401 challenge.",
