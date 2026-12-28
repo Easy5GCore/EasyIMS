@@ -494,11 +494,21 @@ func (s *Server) withClientIP(next http.Handler) http.Handler {
 	})
 }
 
+// quietRequest is a request that is not logged: a successful read of the
+// log itself. EasyManager reads GET /api/v1/logs every second, and a log
+// line per read would fill the journal it is reading with its own reads.
+func quietRequest(r *http.Request, status int) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v1/logs" && status == http.StatusOK
+}
+
 func (s *Server) requestLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
+		if quietRequest(r, ww.Status()) {
+			return
+		}
 		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") || r.Header.Get(liveHeader) != "" {
 			return
 		}

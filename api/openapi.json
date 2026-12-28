@@ -16227,6 +16227,10 @@
       "LogFunction": {
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "Selects the whole journal: every unit, the kernel and anything no other function names",
+            "type": "boolean"
+          },
           "group": {
             "description": "ims, hss, media, pstn, sms, data, host or management",
             "type": "string"
@@ -43848,7 +43852,8 @@
         "tags": [
           "logs"
         ],
-        "x-permission": "logs.read"
+        "x-permission": "logs.read",
+        "x-standby": true
       }
     },
     "/logs/destinations": {
@@ -44297,7 +44302,8 @@
         "tags": [
           "logs"
         ],
-        "x-permission": "logs.read"
+        "x-permission": "logs.read",
+        "x-standby": true
       }
     },
     "/metrics/node": {

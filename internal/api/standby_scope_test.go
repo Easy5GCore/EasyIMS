@@ -20,7 +20,9 @@ import (
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/haendpoint"
+	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/osupdate"
 	"github.com/paulmataruso/easyims/internal/owner"
 )
@@ -75,6 +77,10 @@ func scopeAgent(t *testing.T, calls *[]string) *agentapi.Client {
 			_ = json.NewEncoder(w).Encode(agentapi.HostInfo{Hostname: "ims-b"})
 		case "/v1/host/os-updates":
 			_ = json.NewEncoder(w).Encode(osupdate.Report{PolicyOK: true, RebootRequired: true, Services: []string{"kamailio"}})
+		case "/v1/logs":
+			// One entry of a unit outside the catalog, whose message is the query.
+			_ = json.NewEncoder(w).Encode(agentapi.LogStreamItem{E: &agentapi.LogEntry{Cursor: "s=1", Unit: "sshd.service", Priority: 6, Message: r.URL.RawQuery}})
+			_ = json.NewEncoder(w).Encode(agentapi.LogStreamItem{End: &agentapi.LogEnd{Cursor: "s=1", Scanned: 1, Matched: 1, Done: true}})
 		case "/v1/host/reboot":
 			_ = json.NewEncoder(w).Encode(agentapi.RebootResponse{Scheduled: true, InSeconds: 5})
 		default:
@@ -149,7 +155,7 @@ func TestStandbyScopeRefusesWhatIsOutside(t *testing.T) {
 	r := newScopeRig(t)
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/v1/users"}, {"GET", "/api/v1/config/components"}, {"POST", "/api/v1/ims/deploy"},
-		{"GET", "/api/v1/jobs"}, {"POST", "/api/v1/ha/maintenance"}, {"GET", "/api/v1/logs"}, {"GET", "/api/v1/nonsense"},
+		{"GET", "/api/v1/jobs"}, {"POST", "/api/v1/ha/maintenance"}, {"GET", "/api/v1/logs/export"}, {"GET", "/api/v1/logs/destinations"}, {"GET", "/api/v1/nonsense"},
 		{"DELETE", "/api/v1/system/time"},
 	} {
 		for _, tok := range []string{"eims_owner", "", "eims_other"} {
@@ -443,5 +449,28 @@ func TestStandbyScopeServesActiveAlerts(t *testing.T) {
 	// The channels, rules and history stay with the active node.
 	if w := r.do("GET", "/api/v1/alerts/channels", "", "eims_owner"); w.Code != 503 {
 		t.Errorf("alert channels on a standby: %d", w.Code)
+	}
+}
+
+// A standby serves the log read to the owner token, from the node's own
+// journal through the agent and without a database: EasyManager reads every
+// node's whole journal (fn=system) once a second.
+func TestStandbyScopeServesLogs(t *testing.T) {
+	r := newScopeRig(t, func(d *Deps) {
+		comps := configengine.DefaultComponents()
+		d.Logs = logs.NewService(nil, d.Agent, nil, nil, func() []configengine.Component { return comps }, d.Log)
+	})
+	w := r.do("GET", "/api/v1/logs?fn=system&after=s%3D0&limit=2000", "", "eims_owner")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"function":"system"`) || !strings.Contains(w.Body.String(), "all%3D1") && !strings.Contains(w.Body.String(), "all=1") {
+		t.Fatalf("queryLogs: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/logs/functions", "", "eims_owner"); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"system"`) {
+		t.Errorf("listLogFunctions: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/logs?fn=system", "", "eims_other"); w.Code != 403 {
+		t.Errorf("another account's token: %d", w.Code)
+	}
+	if w := r.do("GET", "/api/v1/logs?fn=system", "", ""); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
 	}
 }

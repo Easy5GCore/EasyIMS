@@ -76,7 +76,8 @@ func parseLogRequest(r *http.Request) (*logRequest, error) {
 		}
 	}
 	req.Units = units
-	if len(units) == 0 && !q.Firewall {
+	// All reads the whole journal: the unit allow-list does not apply.
+	if len(units) == 0 && !q.Firewall && !q.All {
 		return nil, fmt.Errorf("%w: no allow-listed unit requested", errForbidden)
 	}
 	if q.MaxPriority < 0 || q.MaxPriority > 7 {
@@ -171,6 +172,10 @@ func (q *logRequest) journalArgs() []string {
 	case q.Reverse:
 		args = append(args, "-r")
 	}
+	if q.All {
+		// No match groups: journalctl returns every entry, kernel included.
+		return args
+	}
 	var groups [][]string
 	if len(q.Units) > 0 {
 		var g1, g2, g3 []string
@@ -213,14 +218,17 @@ func levelFromText(msg string) (int, bool) {
 	return 0, false
 }
 
-func toEntry(j *logJSON) (agentapi.LogEntry, bool) {
+func toEntry(j *logJSON, all bool) (agentapi.LogEntry, bool) {
 	msg := decodeMessage(j.Message)
 	e := agentapi.LogEntry{Cursor: j.Cursor, PID: j.PID, Ident: j.Ident, Facility: -1}
 	if j.Transport == "kernel" {
-		if !strings.HasPrefix(msg, agentapi.FirewallLogPrefix) {
+		fw := strings.HasPrefix(msg, agentapi.FirewallLogPrefix)
+		if !fw && !all {
 			return e, false
 		}
-		e.Kernel = true
+		// With all set, any other kernel message is an ordinary entry
+		// (not Kernel, so it is redacted and belongs to no function).
+		e.Kernel = fw
 		if e.Ident == "" {
 			e.Ident = "kernel"
 		}
@@ -255,7 +263,7 @@ func toEntry(j *logJSON) (agentapi.LogEntry, bool) {
 	}
 	if f, err := strconv.Atoi(j.Facility); err == nil && f >= 0 && f <= 23 {
 		e.Facility = f
-	} else if e.Kernel {
+	} else if j.Transport == "kernel" {
 		e.Facility = 0
 	}
 	if e.Kernel {
@@ -346,7 +354,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal(line, &j) == nil && j.Cursor != "" {
 				end.Scanned++
 				end.Cursor = j.Cursor
-				if e, ok := toEntry(&j); ok && e.Priority <= q.MaxPriority && matchAll(q.patterns, e.Message) {
+				if e, ok := toEntry(&j, q.All); ok && e.Priority <= q.MaxPriority && matchAll(q.patterns, e.Message) {
 					end.Matched++
 					if !q.CountOnly {
 						if enc.Encode(agentapi.LogStreamItem{E: &e}) != nil {

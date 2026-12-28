@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/listenfollow"
 	"github.com/paulmataruso/easyims/internal/logging"
+	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/secrets"
@@ -44,6 +45,15 @@ import (
 const exitModeChange = 75
 
 var errModeChange = errors.New("high-availability role changed; restarting in the other mode")
+
+// standbyLogs is the standby's logging service: it reads the node's journal
+// through the agent for the owner token (queryLogs, listLogFunctions) and
+// nothing else. The catalog comes from the static component list, and the
+// query paths never touch the database, secrets or audit log (all nil).
+func standbyLogs(agent *agentapi.Client, log *slog.Logger) *logs.Service {
+	comps := configengine.DefaultComponents()
+	return logs.NewService(nil, agent, nil, nil, func() []configengine.Component { return comps }, log)
+}
 
 // runStandby serves the standby node's API (see api.StandbyHandler): no
 // migrations, no role seeding, no database connection and no background
@@ -59,7 +69,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyIMS: sa.provisioner, TLS: tlsStore, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyIMS: sa.provisioner, TLS: tlsStore, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent), Logs: standbyLogs(agent, log)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),

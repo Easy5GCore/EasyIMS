@@ -23,7 +23,13 @@ type Function struct {
 	Units []string `json:"units"`
 	// Kernel functions read EasyIMS's firewall messages from the kernel log.
 	Kernel bool `json:"kernel,omitempty"`
+	// All functions select the whole journal, not a list of units.
+	All bool `json:"all,omitempty" doc:"Selects the whole journal: every unit, the kernel and anything no other function names"`
 }
+
+// systemFunction is the catch-all: the whole journal of the node, which is
+// every entry no other function claims (sshd, cron, systemd, kernel...).
+const systemFunction = "system"
 
 // componentFunctions renames configuration components whose name is a
 // product rather than a function. Components not listed keep their own
@@ -48,6 +54,8 @@ var hostFunctions = []Function{
 	{ID: "firewall", Title: "Firewall", Group: "host", Kernel: true},
 	{ID: "easyims", Title: "EasyIMS", Group: "management",
 		Units: []string{"easyims-api.service", "easyims-agent.service", "easyims-net-guard.service", "easyims-firewall.service", "easyims-host-guard.service"}},
+	// Everything the other functions do not name; no units of its own.
+	{ID: systemFunction, Title: "System (all other logs)", Group: "host", All: true},
 }
 
 // Catalog maps functions to their units and back.
@@ -70,7 +78,7 @@ func NewCatalog(comps []configengine.Component) *Catalog {
 				units = append(units, u)
 			}
 		}
-		if len(units) == 0 && !f.Kernel {
+		if len(units) == 0 && !f.Kernel && !f.All {
 			return
 		}
 		if units == nil {
@@ -105,7 +113,10 @@ func (c *Catalog) FunctionOf(e agentapi.LogEntry) string {
 	if e.Kernel {
 		return c.kernel
 	}
-	return c.byUnit[e.Unit]
+	if f, ok := c.byUnit[e.Unit]; ok {
+		return f
+	}
+	return systemFunction
 }
 
 // Function returns a function by ID.
@@ -117,35 +128,41 @@ func (c *Catalog) Function(id string) (Function, bool) {
 	return c.Functions[i], true
 }
 
-// Resolve turns function IDs and unit names into the units to read and
-// whether firewall messages are included. Empty selections mean every
-// function; firewall drops, which can outnumber everything else, are part
-// of "everything" only when withKernel is set (log shipping), and the live
-// viewer shows them when Firewall is picked.
-func (c *Catalog) Resolve(fns, units []string, withKernel bool) ([]string, bool, error) {
+// Resolve turns function IDs and unit names into the units to read, whether
+// firewall messages are included and whether the whole journal is read.
+// Empty selections mean every function; firewall drops, which can outnumber
+// everything else, are part of "everything" only when withKernel is set
+// (log shipping), and the live viewer shows them when Firewall is picked.
+// With withKernel, "everything" really is everything (all): the system
+// function and anything no function names. all implies firewall.
+func (c *Catalog) Resolve(fns, units []string, withKernel bool) ([]string, bool, bool, error) {
 	var out []string
-	firewall := false
+	firewall, all := false, false
 	if len(fns) == 0 && len(units) == 0 {
 		for _, f := range c.Functions {
 			out = append(out, f.Units...)
 			firewall = firewall || (f.Kernel && withKernel)
 		}
-		return out, firewall, nil
+		if withKernel {
+			return out, true, true, nil
+		}
+		return out, firewall, false, nil
 	}
 	for _, id := range fns {
 		f, ok := c.Function(id)
 		if !ok {
-			return nil, false, fmt.Errorf("unknown function %q", id)
+			return nil, false, false, fmt.Errorf("unknown function %q", id)
 		}
 		out = append(out, f.Units...)
-		firewall = firewall || f.Kernel
+		firewall = firewall || f.Kernel || f.All
+		all = all || f.All
 	}
 	for _, u := range units {
 		if _, ok := c.byUnit[u]; !ok {
-			return nil, false, fmt.Errorf("unit %q is not an EasyIMS log source", u)
+			return nil, false, false, fmt.Errorf("unit %q is not an EasyIMS log source", u)
 		}
 		out = append(out, u)
 	}
 	slices.Sort(out)
-	return slices.Compact(out), firewall, nil
+	return slices.Compact(out), firewall, all, nil
 }

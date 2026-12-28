@@ -18,14 +18,14 @@ func TestLevelFromText(t *testing.T) {
 		t.Error("matched a level marker mid-line")
 	}
 	j := &logJSON{Message: []byte(`[27,91,48,59,51,57,59,52,57,109,32,53,40,52,41,32,69,82,82,79,82,58,32,120]`), Transport: "stdout", Priority: "6", Unit: "kamailio-scscf.service"}
-	e, ok := toEntry(j)
+	e, ok := toEntry(j, false)
 	if !ok || e.Message != " 5(4) ERROR: x" || e.Priority != 3 {
 		t.Errorf("toEntry: %+v", e)
 	}
 	// systemd-coredump's crash record belongs to the unit that crashed.
 	j = &logJSON{Message: []byte(`"Process 4242 (kamailio) of user 104 dumped core."`), Transport: "journal", Priority: "2",
 		Unit: "systemd-coredump@0-2519-651960_649211-0.service", CoredumpUnit: "kamailio-icscf.service"}
-	if e, ok := toEntry(j); !ok || e.Unit != "kamailio-icscf.service" {
+	if e, ok := toEntry(j, false); !ok || e.Unit != "kamailio-icscf.service" {
 		t.Errorf("crash record: %+v", e)
 	}
 }

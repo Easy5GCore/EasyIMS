@@ -31,6 +31,9 @@ const FirewallLogPrefix = "easyims-"
 type LogQuery struct {
 	Units    []string
 	Firewall bool
+	// All reads the whole journal: no unit filter and every kernel message
+	// (units and Firewall are then ignored).
+	All bool
 	// MaxPriority keeps entries with priority <= MaxPriority (0 emerg … 7 debug).
 	MaxPriority int
 	Since       time.Time
@@ -61,6 +64,9 @@ func (q LogQuery) Values() url.Values {
 	}
 	if q.Firewall {
 		v.Set("firewall", "1")
+	}
+	if q.All {
+		v.Set("all", "1")
 	}
 	v.Set("prio", strconv.Itoa(q.MaxPriority))
 	if !q.Since.IsZero() {
@@ -105,6 +111,7 @@ func ParseLogQuery(v url.Values) (LogQuery, error) {
 	q := LogQuery{
 		Units:     v["unit"],
 		Firewall:  v.Get("firewall") == "1",
+		All:       v.Get("all") == "1",
 		After:     v.Get("after"),
 		Before:    v.Get("before"),
 		From:      v.Get("from"),

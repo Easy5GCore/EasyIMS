@@ -13007,6 +13007,8 @@ export interface components {
             state: "disabled" | "needs_reconfiguration" | "pending" | "ok" | "error";
         };
         LogFunction: {
+            /** @description Selects the whole journal: every unit, the kernel and anything no other function names */
+            all?: boolean;
             /** @description ims, hss, media, pstn, sms, data, host or management */
             group: string;
             id: string;
