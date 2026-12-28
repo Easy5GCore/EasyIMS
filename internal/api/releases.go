@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"strconv"
 	"strings"
@@ -229,6 +230,10 @@ func (s *Server) releaseErr(err error) error {
 		return problem(http.StatusConflict, "release.busy", "another release job is running on this node: wait for it (GET /system/upgrade)")
 	case errors.Is(err, hostjob.ErrInvalid), errors.Is(err, hostjob.ErrUnknownKind):
 		return problem(http.StatusUnprocessableEntity, "release.invalid", err.Error())
+	case errors.Is(err, fs.ErrPermission):
+		// An older release job left state.json root-only (0600); the installer heals it.
+		s.d.Log.Error("release state unreadable", "err", err)
+		return problem(http.StatusInternalServerError, "release.state_unreadable", "release state unreadable: run the installer once")
 	}
 	return s.internal(err)
 }
@@ -250,7 +255,7 @@ func (s *Server) registerReleases() {
 			}
 			es, err := m.List()
 			if err != nil {
-				return nil, s.internal(err)
+				return nil, s.releaseErr(err)
 			}
 			keys := []string{}
 			if k, err := release.LoadDir(m.Env.KeysDir); err == nil {

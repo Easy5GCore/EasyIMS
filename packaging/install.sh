@@ -450,6 +450,10 @@ run install -d -m 0700 /etc/easyims/credentials
 run install -d -m 0755 -o root -g easyims /etc/easyims/release-keys.d
 # Full and subscriber backups (root only; see docs/guides/backup-and-restore.md).
 run install -d -m 0700 /var/lib/easyims-backups
+# Release jobs (root) once left state.json 0600; the API user must read it (EasyCore-HA v0.5.7 writes 0644).
+if [ -f /var/lib/easyims/releases/state.json ]; then
+	run chmod 0644 /var/lib/easyims/releases/state.json
+fi
 if [ -n "$ANSWERS" ]; then
 	# The setup token hash and the owner preseed go where the (unprivileged) API
 	# reads them; the answer file and cloud-init's copies are shredded.
