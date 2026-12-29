@@ -346,26 +346,29 @@ function ComponentBody({ component, siblings }: { component: string; siblings?: 
       ) : (
         <div className="flex min-h-0 flex-1">
           <SideNav id={`config.${component}`} count={files.length} className="border-r border-line bg-surface/40">
-            {isCscf(component) && (
-              <button
-                onClick={() => setFlowAll(true)}
-                aria-current={flowAll ? 'true' : undefined}
-                className={cn('flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[12.5px]', flowAll ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
-                title={`Flowchart of every ${c.title} routing script, with explanations`}
-              >
-                <Workflow className={cn('size-3.5 shrink-0', flowAll ? 'text-accent' : 'text-fg-subtle')} />
-                <SideNavLabel name="Routing flow" title={`Flowchart of every ${c.title} routing script, with explanations`} className="font-medium" />
-                <span className="shrink-0 text-[11px] text-fg-subtle">all scripts</span>
-              </button>
-            )}
-            <FileTree
-              files={files}
-              selected={flowAll ? undefined : selected}
-              onSelect={(p) => {
-                setFlowAll(false)
-                setSelected(p)
-              }}
-            />
+            {/* The file list is navigation: it stays usable on a read-only (owned) page. */}
+            <div data-owned-allow data-keep-enabled>
+              {isCscf(component) && (
+                <button
+                  onClick={() => setFlowAll(true)}
+                  aria-current={flowAll ? 'true' : undefined}
+                  className={cn('flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[12.5px]', flowAll ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
+                  title={`Flowchart of every ${c.title} routing script, with explanations`}
+                >
+                  <Workflow className={cn('size-3.5 shrink-0', flowAll ? 'text-accent' : 'text-fg-subtle')} />
+                  <SideNavLabel name="Routing flow" title={`Flowchart of every ${c.title} routing script, with explanations`} className="font-medium" />
+                  <span className="shrink-0 text-[11px] text-fg-subtle">all scripts</span>
+                </button>
+              )}
+              <FileTree
+                files={files}
+                selected={flowAll ? undefined : selected}
+                onSelect={(p) => {
+                  setFlowAll(false)
+                  setSelected(p)
+                }}
+              />
+            </div>
           </SideNav>
           {flowAll ? (
             <section className="flex min-w-0 flex-1 flex-col">

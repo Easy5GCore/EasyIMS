@@ -52,7 +52,7 @@ import navShared from "@/lib/nav.shared.json" with { type: "json" };
 import { EMBED } from "@/lib/base";
 import { withBase } from "@/lib/env";
 import { useEmbedBridge } from "@/lib/embed";
-import { ManagedBanner, ReadOnlyGate } from "@/components/owner/Managed";
+import { OwnedPage } from "@/components/owner/Managed";
 import { useLiveQuery } from "@/lib/live";
 
 type NavItem = {
@@ -565,8 +565,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </header>
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-          <ManagedBanner />
-          <ReadOnlyGate>{children}</ReadOnlyGate>
+          <OwnedPage>{children}</OwnedPage>
         </main>
       </div>
     </div>
