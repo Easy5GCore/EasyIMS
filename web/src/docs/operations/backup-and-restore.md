@@ -173,7 +173,7 @@ Type the host's name to confirm, and **Restore this backup**. Then:
 5. **Sign in again.** Every session ends; the users are the backup's.
 
 The page you started from follows the restore without a sign-in (easyims-api restarts during it)
-and shows each step. The last restore stays on the **Backup & restore** tab.
+and shows each step. The last restore stays on the **Backup & restore** section.
 
 ### What stays as this host has it
 

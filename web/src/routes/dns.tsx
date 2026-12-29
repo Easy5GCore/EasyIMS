@@ -2,8 +2,10 @@
 // Tabs: the EasyDNS servers, the records EasyIMS publishes, a lookup through
 // the core, the handover (and back), and, while EasyIMS is still local, its
 // own BIND. Words for every code are in lib/easydns.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Globe, RefreshCw, Undo2, ArrowRightLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +13,6 @@ import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import {
   checksSummary,
-  DNS_TAB_LABELS,
   dnsTabs,
   modeLabel,
   type DNSTab,
@@ -24,7 +25,6 @@ import {
   ErrorBox,
   PageActionBar,
   PageHeader,
-  Segmented,
   Spinner,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
@@ -41,15 +41,11 @@ export function DNSPage() {
   const can = useCan();
   const writable = can("config.write");
   const qc = useQueryClient();
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { tab?: DNSTab };
   const servers = useDNSServers();
   const handover = useHandover();
   const mode = servers.data?.mode ?? "local";
-  const tabs = dnsTabs(mode);
-  const tab: DNSTab = search.tab && tabs.includes(search.tab) ? search.tab : "servers";
-  const setTab = (t: DNSTab) =>
-    void navigate({ to: "/dns", search: { tab: t }, replace: true });
+  const items = pageSections<DNSTab>("/dns").filter((i) => dnsTabs(mode).includes(i.id));
+  const [tab, setTab] = useSection("/dns", items);
   const [jobId, setJobId] = useState<number>();
   const [confirm, setConfirm] = useState<"apply" | "revert">();
 
@@ -77,6 +73,7 @@ export function DNSPage() {
   const sum = p ? checksSummary(p.checks) : undefined;
 
   return (
+    <SectionLayout id="dns" title="DNS" sections={items} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<Globe className="size-4.5" />}
@@ -89,15 +86,7 @@ export function DNSPage() {
       </div>
       <DNSBanner className="mb-4" />
       <ErrorBox error={servers.error ?? run.error} className="mb-4" />
-      <div className="mb-4 flex justify-center">
-        <Segmented<DNSTab>
-          value={tab}
-          onChange={setTab}
-          options={tabs.map((t) => ({ value: t, label: DNS_TAB_LABELS[t] }))}
-        />
-      </div>
-
-      {servers.isLoading && <Spinner />}
+            {servers.isLoading && <Spinner />}
       {servers.data && tab === "servers" && <ServersTab s={servers.data} />}
       {tab === "records" && <RecordsTab />}
       {tab === "lookup" && <LookupTab />}
@@ -173,5 +162,6 @@ export function DNSPage() {
         serving EasyIMS's names once the core hears the change.
       </Confirm>
     </Page>
+    </SectionLayout>
   );
 }

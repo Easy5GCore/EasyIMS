@@ -2,22 +2,20 @@
 // P-CSCF with AKA, call each other, exchange audio through the media proxy
 // and hang up, on a schedule, naming the step that failed; and, on demand,
 // call a real phone from either line and measure the audio both ways.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { Fragment, useEffect, useState } from "react";
-import { useSearch } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Activity,
   ChevronDown,
   ChevronRight,
-  ListChecks,
   PhoneCall,
   PhoneOff,
-  PhoneForwarded,
   PhoneOutgoing,
   Play,
   Save,
-  SlidersHorizontal,
   Undo2,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
@@ -76,14 +74,7 @@ import {
 } from "@/lib/testphone";
 import { useLiveQuery } from "@/lib/live";
 
-const tabs = [
-  { key: "status", title: "Status", icon: Activity },
-  { key: "call", title: "Call a phone", icon: PhoneOutgoing },
-  { key: "services", title: "Supplementary services", icon: PhoneForwarded },
-  { key: "runs", title: "Runs", icon: ListChecks },
-  { key: "settings", title: "Settings", icon: SlidersHorizontal },
-] as const;
-type TabKey = (typeof tabs)[number]["key"];
+type TabKey = "status" | "call" | "services" | "runs" | "settings";
 
 /** validateTestPhoneSearch: /testphone?tab=call (or runs, settings) opens a tab. */
 export function validateTestPhoneSearch(s: Record<string, unknown>): { tab?: string } {
@@ -96,8 +87,9 @@ export function TestPhonePage() {
   const qc = useQueryClient();
   const q = useTestPhone();
   const st = q.data;
-  const search = useSearch({ strict: false }) as { tab?: string };
-  const [tab, setTab] = useState<TabKey>(tabs.find((t) => t.key === search.tab)?.key ?? "status");
+  const baseItems = pageSections<TabKey>("/testphone");
+  const [tab, setTab] = useSection("/testphone", baseItems);
+  const items = baseItems.map((t) => (t.id === "call" && st?.call_active ? { ...t, badge: "Active", tone: "info" as const } : t));
   const [openRun, setOpenRun] = useState<number>();
 
   // Live updates: the server publishes on the "testphone" topic whenever a
@@ -133,6 +125,7 @@ export function TestPhonePage() {
   });
 
   return (
+    <SectionLayout id="testphone" title="Test phone" sections={items} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<PhoneCall className="size-4.5" />}
@@ -147,25 +140,7 @@ export function TestPhonePage() {
       )}
       {st && f && (
         <>
-          <div className="mb-4 flex justify-center">
-            <Segmented<TabKey>
-              value={tab}
-              onChange={setTab}
-              options={tabs.map((t) => {
-                const Icon = t.icon;
-                return {
-                  value: t.key,
-                  label: (
-                    <>
-                      <Icon className="size-3.5" /> {t.title}
-                      {t.key === "call" && st.call_active && <Dot tone="accent" pulse />}
-                    </>
-                  ),
-                };
-              })}
-            />
-          </div>
-          {tab === "status" && <StatusCard manage={manage} />}
+                    {tab === "status" && <StatusCard manage={manage} />}
           {tab === "call" && (
             <CallTab
               manage={manage}
@@ -220,6 +195,7 @@ export function TestPhonePage() {
         </>
       )}
     </Page>
+    </SectionLayout>
   );
 }
 

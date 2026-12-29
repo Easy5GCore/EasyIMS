@@ -2,27 +2,26 @@
 // SMSC SMS, over Diameter Ro to the operator's OCS, or to a 5G CHF through
 // EasyIMS's Ro→Nchf gateway (easyims-chfgw). Settings are saved to the IMS
 // site draft and deployed like the PSTN and MMTel settings.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useBlocker, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Activity,
   ChevronDown,
   ChevronRight,
   CircleDollarSign,
   ExternalLink,
-  FileDiff,
   HeartPulse,
   KeyRound,
-  ListChecks,
   Play,
   Plug,
   Plus,
-  ReceiptText,
   RefreshCw,
   Save,
-  SlidersHorizontal,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -67,7 +66,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Switch,
@@ -88,15 +86,10 @@ type Site = Schemas["Site"];
 type ClientState = Schemas["ChargingClientState"];
 type GatewayState = Schemas["ChargingGatewayState"];
 
-const tabs = [
-  { key: "settings", title: "Settings", icon: SlidersHorizontal },
-  { key: "status", title: "Status", icon: Activity },
-  { key: "records", title: "Charged calls", icon: ReceiptText },
-  { key: "requirements", title: "Requirements", icon: ListChecks },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-] as const;
-type TabKey = (typeof tabs)[number]["key"];
+type SectionId = "settings" | "status" | "records" | "requirements";
+type TabKey = SectionId | "review" | "deploy";
+/** The page's sections, in the navbar (nav.shared.json); Review and Deploy are the bottom bar's Review & deploy steps. */
+const sectionItems: SectionItem<SectionId>[] = pageSections<SectionId>("/charging");
 
 const CHARGING_DASHBOARD = "ims-charging";
 
@@ -119,9 +112,6 @@ export function ChargingPage() {
   const writable = can("config.write");
   const qc = useQueryClient();
   const search = useSearch({ strict: false }) as { tab?: string };
-  const linked = tabs.find(
-    (t) => t.key === search.tab && t.key !== "review" && t.key !== "deploy",
-  )?.key;
   const st = useQuery({
     queryKey: ["charging"],
     queryFn: () => unwrap(api.GET("/charging")),
@@ -130,7 +120,17 @@ export function ChargingPage() {
   const [base, setBase] = useState<string>();
   // Bumped on every load, so write-only secret fields start closed again.
   const [loads, setLoads] = useState(0);
-  const [tab, setTab] = useState<TabKey>(linked ?? "settings");
+  const [section, selectSection] = useSection("/charging", sectionItems);
+  // Review and Deploy are the Review & deploy button's steps: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<"review" | "deploy">();
+  const tab: TabKey = apply ?? section;
+  const setTab = (k: TabKey) => {
+    if (k === "review" || k === "deploy") setApply(k);
+    else {
+      setApply(undefined);
+      selectSection(k);
+    }
+  };
   const [jobId, setJobId] = useState<number>();
   const [toReview, setToReview] = useState(false);
 
@@ -143,9 +143,9 @@ export function ChargingPage() {
   useEffect(() => {
     if (st.data && !work) {
       load(st.data.charging);
-      if (!linked && st.data.live) setTab("status");
+      if (!search.tab && st.data.live) selectSection("status", { replace: true });
     }
-  }, [st.data, work, linked]);
+  }, [st.data, work]);
 
   const dirty = useMemo(
     () => !!work && base !== undefined && canon(work) !== base,
@@ -216,6 +216,7 @@ export function ChargingPage() {
   };
 
   return (
+    <SectionLayout id="charging" title="Charging" sections={sectionItems} current={tab as SectionId} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<CircleDollarSign className="size-4.5" />}
@@ -242,28 +243,6 @@ export function ChargingPage() {
           </p>
         </Callout>
       )}
-
-      <div className="mb-4 flex justify-center">
-        <Segmented<TabKey>
-          value={tab}
-          onChange={(k) => (k === "review" ? void review() : setTab(k))}
-          options={tabs.map((t) => {
-            const Icon = t.icon;
-            return {
-              value: t.key,
-              disabled:
-                (t.key === "deploy" && !jobId) ||
-                (deploy.isPending && t.key !== tab) ||
-                (t.key === "review" && (save.isPending || !writable)),
-              label: (
-                <>
-                  <Icon className="size-3.5" /> {t.title}
-                </>
-              ),
-            };
-          })}
-        />
-      </div>
 
       {tab === "settings" && (
         <fieldset disabled={!writable} className="min-w-0 space-y-4">
@@ -362,6 +341,7 @@ export function ChargingPage() {
         Your charging changes are not saved and will be lost.
       </Confirm>
     </Page>
+    </SectionLayout>
   );
 }
 

@@ -42,7 +42,7 @@ EasyIMS keeps the desired network in its database and writes it as **systemd-net
 
 On a fresh install the host's network was set up by netplan (and perhaps cloud-init). The Network page then shows **EasyIMS doesn't manage this host's network yet**, with the settings it read from netplan or from the running interfaces. Review them and apply: EasyIMS writes equivalent networkd files, moves the netplan files aside, and stops cloud-init from changing the network. This first change uses the full confirm-or-revert flow, so if anything was lost in the translation you simply don't confirm, and the old configuration comes back.
 
-## The Interfaces tab
+## The Interfaces section
 
 The table lists every link with its kind, state, addresses and live traffic rates. Physical ports EasyIMS doesn't configure appear under **Other network ports**; choose to manage one to give it addresses or use it in a bond, bridge or VLAN. Edits are collected and applied together when you choose **Review and apply**.
 
@@ -81,7 +81,7 @@ The table lists every link with its kind, state, addresses and live traffic rate
 | **DNS servers** | Name servers learned for this link | One per line |
 | **Search domains** | Search domains for this link | One per line. Prefix with `~` (`~example.org`) to route that domain's lookups to this link's servers without adding it to the search list |
 
-Upstream name servers per interface are shown on the **DNS** tab. The IMS and EPC zones are served by EasyIMS's own DNS server, configured in IMS setup, not here. See [DNS and naming](/docs/ims/dns-and-naming).
+Upstream name servers per interface are shown on the **DNS** section. The IMS and EPC zones are served by EasyIMS's own DNS server, configured in IMS setup, not here. See [DNS and naming](/docs/ims/dns-and-naming).
 
 ## Best practices
 

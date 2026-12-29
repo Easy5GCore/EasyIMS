@@ -1,5 +1,9 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useBlocker, useSearch } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { renderSVG } from "uqr";
@@ -9,8 +13,6 @@ import {
   Download,
   Eye,
   FileCog,
-  FileDiff,
-  Gauge,
   Images,
   Inbox,
   Link2,
@@ -19,7 +21,6 @@ import {
   RefreshCw,
   Save,
   Send,
-  Settings2,
   ShieldAlert,
   Smartphone,
   Trash2,
@@ -70,16 +71,8 @@ type FrontEvent = Schemas["FrontEvent"];
 type Site = Schemas["Site"];
 type Tone = "ok" | "warn" | "err" | "neutral" | "info";
 
-const sections = [
-  { key: "overview", title: "Overview", icon: Gauge },
-  { key: "messages", title: "Messages", icon: Inbox },
-  { key: "phones", title: "Phones", icon: Smartphone },
-  { key: "test", title: "Send a test MMS", icon: Send },
-  { key: "settings", title: "Settings", icon: Settings2 },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-] as const;
-type SectionKey = (typeof sections)[number]["key"];
+type BaseKey = "overview" | "messages" | "phones" | "test" | "settings";
+type SectionKey = BaseKey | "review" | "deploy";
 
 /** validateMMSSearch: /mms?section=phones opens a section. */
 export function validateMMSSearch(s: Record<string, unknown>): { section?: string } {
@@ -139,8 +132,6 @@ export function MMSPage() {
   const can = useCan();
   const writable = can("config.write");
   const qc = useQueryClient();
-  const search = useSearch({ strict: false }) as { section?: string };
-  const linked = sections.find((s) => s.key === search.section && s.key !== "review" && s.key !== "deploy")?.key;
   const st = useQuery({ queryKey: ["mms"], queryFn: () => unwrap(api.GET("/mms")) });
   const status = useLiveQuery({
     topic: "status:mms",
@@ -150,7 +141,25 @@ export function MMSPage() {
   });
   const [work, setWork] = useState<MMS>();
   const [base, setBase] = useState<string>();
-  const [section, setSection] = useState<SectionKey>(linked ?? "overview");
+  const items: SectionItem<BaseKey>[] = pageSections<BaseKey>("/mms").map((s) => ({
+    ...s,
+    ...(s.id === "messages" && status.data?.mmsc && waitingCount(status.data) > 0
+      ? { badge: waitingCount(status.data), tone: "warn" as const }
+      : s.id === "settings" && (st.data?.problems.length ?? 0) > 0
+        ? { badge: "!", tone: "warn" as const }
+        : {}),
+  }));
+  const [picked, selectSection] = useSection("/mms", items);
+  // Review and Deploy are the Review & deploy button's steps: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<"review" | "deploy">();
+  const section: SectionKey = apply ?? picked;
+  const setSection = (k: SectionKey) => {
+    if (k === "review" || k === "deploy") setApply(k);
+    else {
+      setApply(undefined);
+      selectSection(k);
+    }
+  };
   const [jobId, setJobId] = useState<number>();
   const [toReview, setToReview] = useState(false);
 
@@ -216,6 +225,7 @@ export function MMSPage() {
   const saved = state.mms;
 
   return (
+    <SectionLayout id="mms" title="MMS" sections={items} current={section as BaseKey} onSelect={setSection}>
     <Page>
       <PageHeader
         icon={<Images className="size-4.5" />}
@@ -244,30 +254,6 @@ export function MMSPage() {
         </Callout>
       )}
 
-<div className="mb-4 flex justify-center">
-<Segmented<SectionKey>
-value={section}
-onChange={(k) => (k === "review" ? void review() : setSection(k))}
-options={sections.map((s) => {
-const Icon = s.icon;
-const waiting = status.data?.mmsc ? waitingCount(status.data) : 0;
-return {
-value: s.key,
-disabled:
-(s.key === "deploy" && !jobId) ||
-deploy.isPending ||
-(s.key === "review" && (save.isPending || !writable)),
-label: (
-<>
-<Icon className="size-3.5" /> {s.title}
-{s.key === "messages" && waiting > 0 && <span className="text-[11px] text-warn tabular-nums">{waiting}</span>}
-{s.key === "settings" && state.problems.length > 0 && <Dot tone="warn" />}
-</>
-),
-};
-})}
-/>
-</div>
 
 
         <div className="min-w-0">
@@ -352,6 +338,7 @@ label: (
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }
 

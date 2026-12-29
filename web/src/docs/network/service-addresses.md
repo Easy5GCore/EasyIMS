@@ -40,7 +40,7 @@ These are the defaults. The firewall rules are generated from this list (see [Fi
 | Service | Address | Port(s) | Faces | Firewall set |
 |---|---|---|---|---|
 | Web UI and API | The management address | HTTPS | Management | `@mgmt` |
-| SSH | Any host address | 22 (setting on the Firewall tab) | Management | `@mgmt` |
+| SSH | Any host address | 22 (setting on the Firewall section) | Management | `@mgmt` |
 | P-CSCF SIP | UE-facing address | 5060 UDP and TCP | Phones | `@ue` |
 | P-CSCF IPsec protected ports | UE-facing address | 5100–5109 and 6100–6109 (client and server port pairs) UDP and TCP, plus ESP | Phones | `@ue` |
 | rtpengine media | Media address (the UE-facing address unless set) | 20000–30000 UDP | Phones | `@ue` |
@@ -72,15 +72,15 @@ Rx and N5 share one core-facing address: the P-CSCF's UE-facing address unless y
 | IPsec ports | **IMS setup**, card **IPsec (3GPP TS 33.203)**: **Protected client port**, **Protected server port**, **Port pairs** |
 | Internal (loopback) addresses | **IMS setup**, card **Internal addresses**. Change them only to avoid a clash |
 | DNS extra addresses | **IMS setup**, card **Name resolution**, **Also answer on** |
-| Core-facing address (Rx and N5) | Network page, **Service bindings** tab, **Service addresses** card: move the Rx service to another address (N5 follows it), or N5 when Rx is off |
+| Core-facing address (Rx and N5) | Network page, **Service bindings** section, **Service addresses** card: move the Rx service to another address (N5 follows it), or N5 when Rx is off |
 | Ut (XCAP) address and port | **MMTel services**, card **Ut (XCAP) for phones** |
 | SMSC address | **SMS** page |
 | Trunk addresses | **PSTN Breakout**, each carrier's **Local address** and **Local port** |
 | Management address | Set at installation |
 
-The **Service bindings** tab of the [Network](/network?tab=bindings) page shows all of these in one place, in the **Service addresses** card, and can change them, as described below.
+The **Service bindings** section of the [Network](/network?tab=bindings) page shows all of these in one place, in the **Service addresses** card, and can change them, as described below.
 
-The **Exposure** card on the Network page's Firewall tab lists every port a program listens on, which service it belongs to, and who can reach it under the rules in force. Use it to check that nothing unexpected is reachable.
+The **Exposure** card on the Network page's Firewall section lists every port a program listens on, which service it belongs to, and who can reach it under the rules in force. Use it to check that nothing unexpected is reachable.
 
 ## Planning the addresses
 
@@ -98,15 +98,15 @@ The card checks the addresses as you edit them and reports, as problems (red) or
 For a routed plan the card also shows exactly what the host's network needs so the `/32`s exist and are reachable, and stages it for you:
 
 - **The dummy interface.** One shared dummy, `ims0`, holds every service `/32`. If the network model already has an `ims0` dummy, the addresses are added to it; if the name is taken by another kind of link, the next free `imsN` is used. An address that is already in the network model (on any interface) is never added a second time.
-- **The announcements.** Each `/32` that is not yet announced is added to **Advertised networks** as a service address, over the same protocols as the service addresses already announced there. With none announced yet it uses OSPF when OSPF is set up, otherwise BGP (when it has an IPv4 neighbor); if both are set up the card notes that BGP can be added on the Routing tab. An announcement that already exists is left exactly as it is, whatever its protocols. The announcement mechanism is the same as on the Routing tab, not hand-written routing text.
-- **No dynamic routing set up.** The dummy interface and its addresses are still created, and the card says in red that nothing announces them: the router upstream then needs static routes to each `/32` (via this host's address on the shared link), or you set up OSPF or BGP on the Routing tab first.
+- **The announcements.** Each `/32` that is not yet announced is added to **Advertised networks** as a service address, over the same protocols as the service addresses already announced there. With none announced yet it uses OSPF when OSPF is set up, otherwise BGP (when it has an IPv4 neighbor); if both are set up the card notes that BGP can be added on the Routing section. An announcement that already exists is left exactly as it is, whatever its protocols. The announcement mechanism is the same as on the Routing section, not hand-written routing text.
+- **No dynamic routing set up.** The dummy interface and its addresses are still created, and the card says in red that nothing announces them: the router upstream then needs static routes to each `/32` (via this host's address on the shared link), or you set up OSPF or BGP on the Routing section first.
 - **Review and apply.** **Review and apply on the Network page** opens the Network page with the change already in its editor and the usual review open: the change is validated, shown as file changes, applied, and reverted automatically unless you confirm it still works. Nothing is applied from the wizard itself. It needs the network.write permission.
 
 Running the plan again changes nothing: the card then says the host's network already has everything. An address that is already on the host but outside the network model (an interface EasyIMS does not manage) is not added; the card tells you so.
 
 ## The Service bindings diagram
 
-The [Service bindings](/network?tab=bindings) tab draws the real bindings as a network diagram. Each interface that carries a service address is a card with the services as bubbles: the address, then the service. The colour of a bubble says who must reach it, as in the legend under the diagram.
+The [Service bindings](/network?tab=bindings) section draws the real bindings as a network diagram. Each interface that carries a service address is a card with the services as bubbles: the address, then the service. The colour of a bubble says who must reach it, as in the legend under the diagram.
 
 - In the **routed** layout the card is a dummy interface of `/32`s and says which protocol announces them (OSPF, BGP, or none yet, which is a problem: the router never learns them). The router box shows the transit link and the protocols; the UE pools sit beside it, with how they are learned (BGP from the core, or static routes), since they never go into OSPF.
 - In the **flat** layout the card is an interface's subnet with its gateway; services are found by ARP.
@@ -120,7 +120,7 @@ Changing a service address is disruptive. The P-CSCF address is in the packet co
 
 ### The Service addresses card
 
-The **Service addresses** card, on the Network page's [Service bindings](/network?tab=bindings) tab, lists each address of the host with the services that listen on it: the component, its purpose (for example "SIP from phones (Gm)" or "Diameter Rx towards the PCRF") and the port. Colours show who has to reach the address: **Phones (UE side)**, **Packet core**, **Carriers**, **Administration** or **This host only**.
+The **Service addresses** card, on the Network page's [Service bindings](/network?tab=bindings) section, lists each address of the host with the services that listen on it: the component, its purpose (for example "SIP from phones (Gm)" or "Diameter Rx towards the PCRF") and the port. Colours show who has to reach the address: **Phones (UE side)**, **Packet core**, **Carriers**, **Administration** or **This host only**.
 
 - **Click** a service in the diagram, or **drag** it to another address in the **By address** view, or pick one from its menu. The menu can also stop a service answering on an address it doesn't need.
 - **Public address** applies only when the far end reaches the service through NAT; leave it blank otherwise.
@@ -133,7 +133,7 @@ Then **Keep these service addresses?** asks you to confirm that phones register,
 
 Before you change one:
 
-1. **Add the new address to the interface first**, on the Network page's [Interfaces](/network) tab, and confirm that change.
+1. **Add the new address to the interface first**, on the Network page's [Interfaces](/network) section, and confirm that change.
 2. **Update the packet core** if the P-CSCF address changes: the P-CSCF address it gives phones (in Open5GS, the SMF's `p-cscf` setting), and its PCRF or PCF peer address for Rx or N5. EasyIMS never changes the packet core for you.
 3. **Tell the carrier** if a trunk's address changes, so it can update its allow-list.
 4. Apply the change in a quiet period. Phones must re-register (re-attach, or toggle airplane mode) to learn a new P-CSCF address.

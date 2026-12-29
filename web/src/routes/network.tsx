@@ -1,3 +1,5 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useSearch } from "@tanstack/react-router";
@@ -24,7 +26,6 @@ import {
 import {
   networkSearch,
   networkTab,
-  networkTabs,
   type NetworkTab,
 } from "@/lib/networktabs";
 import {
@@ -153,10 +154,12 @@ export function NetworkPage() {
   // The open tab is in the address (/network?tab=bindings), so other pages
   // and the docs can link to it.
   const search = useSearch({ strict: false }) as { tab?: string; rotate?: string };
+  const items = pageSections<NetworkTab>("/network");
   const tab = networkTab(search.tab);
   const navigate = useNavigate();
+  // Moving to a section drops a pending routing-secret rotation (networkSearch).
   const setTab = (t: NetworkTab) =>
-    void navigate({ to: "/network", search: networkSearch(t), replace: true });
+    void navigate({ to: "/network", search: networkSearch(t) });
   const clearRotate = useCallback(
     () => void navigate({ to: "/network", search: networkSearch("routing"), replace: true }),
     [navigate],
@@ -225,6 +228,7 @@ export function NetworkPage() {
       .map((b) => b.used_by);
 
   return (
+    <SectionLayout id="network" title="Network" sections={items} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         title="Network"
@@ -361,15 +365,7 @@ export function NetworkPage() {
       )}
 
 
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={networkTabs.map((t) => ({ value: t.key, label: t.label }))}
-        />
-      </div>
-
-      {bindings ? (
+            {bindings ? (
         <ServiceAddresses writable={configWritable} />
       ) : (
         // A service-address change waiting for confirmation shows on every
@@ -552,6 +548,7 @@ export function NetworkPage() {
         />
       )}
     </Page>
+    </SectionLayout>
   );
 }
 

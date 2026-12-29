@@ -117,7 +117,7 @@ MMTel page.
 1. **Registered address** (on by default): the request comes from an address that subscriber's
    phone registered to IMS from. This is the usual case for phones that use Ut over the IMS APN.
 2. **Ut password** (on by default): HTTP Digest with the password set on the subscriber's
-   *Supplementary services* tab. For phones that use Ut over the internet APN, whose address the
+   *Supplementary services* section. For phones that use Ut over the internet APN, whose address the
    IMS does not know. The user name is the IMSI or MSISDN, as the phone sends it. Phones that
    present themselves as GBA clients (user agent `3gpp-gba`, for example iPhones) don't answer a
    password challenge.
@@ -388,7 +388,7 @@ rtpengine session on the Overview's Media card).
 
 ## A subscriber's supplementary services
 
-The **Supplementary services** tab of a subscriber shows the same document the phone sees:
+The **Supplementary services** section of a subscriber shows the same document the phone sees:
 
 - **Settings**: forwarding (target and on/off per condition, the no-reply time), barring, caller ID
   and call waiting, and which services the subscriber has. A service removed here disappears from

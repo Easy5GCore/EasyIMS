@@ -64,7 +64,7 @@ the standby page instead, with the same status and **Leave the pair** (below). H
 right) lists the audit log's HA actions. The standby's BGP sessions and file sync reach the
 active node over the pair link, as a report signed with a key derived from the pair key.
 
-| Tab | Shows or does |
+| Section | Shows or does |
 |---|---|
 | Overview | A picture of the upstream router, both IMS nodes and the node that announces the service addresses, and below them the linked packet core (one box, or two when the core is itself a pair, the serving one marked) with a BGP line from each IMS node to each core node, coloured by state (hover for the prefixes sent and received); the same sessions in a table; both nodes side by side (role, term and floating cost, data term, health and failing checks, watchdog, maintenance with its reason, the action in progress, and on the standby the file sync: last pass, ok or error, trees whose deletions were refused); whether the standby can take over now and every reason it cannot; the OSPF reading (attached, DR, who announces at what cost, exclusive, routers outside the pair); heartbeats per path with their age; each node's replication position and the lag; the last role change; the alerts with what they mean. Refreshed every 2 s. |
 | Actions | Switch over; maintenance on/off with a reason; re-seed the standby; this node's data archives; force release (type `release node <id>`); replace a failed node; dissolve the pair (type `dissolve the pair`). Each confirmation says what it does to the service. |
@@ -84,7 +84,7 @@ the admin role missing, the node down or not a standby, its copy behind, or, on 
 pair, the standby not healthy, attached or eligible.
 
 On a single node the Overview shows the node and the linked packet core with the sessions it
-has; the Pairing tab makes the pair.
+has; the Pairing section makes the pair.
 
 `ha.read` (viewer and up) shows the page; every action needs `ha.write` (admin). A forced
 promotion is never offered on the page: run `easyims-agent ha promote --force` as root on the

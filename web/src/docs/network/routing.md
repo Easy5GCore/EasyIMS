@@ -26,7 +26,7 @@ Static routes are simple and predictable, and enough for most installations: one
 
 ## How EasyIMS does it
 
-Routes are part of the host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The **Routes** tab on the Network page has three cards.
+Routes are part of the host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The **Routes** section on the Network page has three cards.
 
 ### UE pool routing
 
@@ -63,7 +63,7 @@ What the kernel is using now, from every source: connected subnets, static route
 
 ## Dynamic routing: OSPF and BGP
 
-EasyIMS can also learn the UE pools and a default route over OSPF or BGP, and announce its own service addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the **Dynamic routing** tab; [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
+EasyIMS can also learn the UE pools and a default route over OSPF or BGP, and announce its own service addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the **Dynamic routing** section; [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
 
 The host can reach each UE pool in one of three ways: a static route via the packet core (the default); a route learned over OSPF or BGP where your routers already carry the pools; or a direct BGP session in which the packet core announces only its pools to EasyIMS while OSPF keeps rejecting them, for when other cores use the same pool subnets (see [BGP from the packet core for the UE pools only](/docs/network/dynamic-routing#bgp-from-the-packet-core-for-the-ue-pools-only)). For the learned ways, set the pool's **Route source**; with **Learned, static fallback** the static route is used while nothing is learned.
 

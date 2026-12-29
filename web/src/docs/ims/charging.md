@@ -155,7 +155,7 @@ The SMSC always connects to the charging system over TCP.
 
 ## The Charging page
 
-`/charging` has four tabs, **Settings**, **Status**, **Charged calls** and **Requirements**, then
+`/charging` has four sections, **Settings**, **Status**, **Charged calls** and **Requirements**, then
 the **Review** and **Deploy** steps. Settings are saved to the IMS site draft and deployed with
 **Review & deploy**, like the PSTN and MMTel settings.
 
@@ -372,8 +372,8 @@ every decision.
 | 5030 USER_UNKNOWN | 403 Forbidden | The OCS has no service for this identity: check it is keyed by the MSISDN in digits (or the SIP URI with that identity setting). |
 | 5031 RATING_FAILED | 403 Forbidden | No offer or price for this destination or service. |
 | 5012 UNABLE_TO_COMPLY | 403 Forbidden | The OCS's log; in CHF mode the gateway answers this when the CHF refuses a request. |
-| 3002 UNABLE_TO_DELIVER, 3004 TOO_BUSY | The failure policy | The OCS realm (a wrong realm can't be routed); in CHF mode, no CHF answered: see the gateway on the Status tab. |
-| No answer (timeout) | The failure policy | The peer's state on the Status tab, CCR timeouts, Tx. |
+| 3002 UNABLE_TO_DELIVER, 3004 TOO_BUSY | The failure policy | The OCS realm (a wrong realm can't be routed); in CHF mode, no CHF answered: see the gateway on the Status section. |
+| No answer (timeout) | The failure policy | The peer's state on the Status section, CCR timeouts, Tx. |
 | 3010 UNKNOWN_PEER (Test connection) | — | Add the source address to the OCS's client table. |
 
 For a called subscriber (terminating charging), every refusal gives the caller 480 Temporarily

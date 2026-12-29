@@ -6,7 +6,7 @@ routes: [/network]
 tags: [OSPF, OSPFv3, BGP, FRR, BFD, transit, advertise, import, guard, max-prefix, ASN, router ID, HMAC, MD5, drift, vtysh, frr.conf, easyimsctl]
 ---
 
-Dynamic routing lets the EasyIMS host take part in your network's routing: it **announces** its own service addresses (the P-CSCF, media, trunk and Rx/N5 addresses) to your routers, and **learns** routes from them, typically the packet core's UE pools and a default route. It is set up on the **Dynamic routing** tab of the [Network page](/network?tab=routing). For static routes and the UE pool card, see [Routing](/docs/network/routing).
+Dynamic routing lets the EasyIMS host take part in your network's routing: it **announces** its own service addresses (the P-CSCF, media, trunk and Rx/N5 addresses) to your routers, and **learns** routes from them, typically the packet core's UE pools and a default route. It is set up on the **Dynamic routing** section of the [Network page](/network?tab=routing). For static routes and the UE pool card, see [Routing](/docs/network/routing).
 
 ## Concepts
 
@@ -31,7 +31,7 @@ EasyIMS takes part in routing as a **host**: it announces only its own addresses
 
 ## How EasyIMS does it
 
-EasyIMS runs **FRRouting** (FRR 10.5 from the Ubuntu archive). The installer puts it on the host and leaves it stopped; it starts when you set up routing and stops when you turn routing off. EasyIMS writes all of FRR's configuration (`/etc/frr/frr.conf` and `/etc/frr/daemons`) from the settings on the tab, and starts only the daemons it needs: `zebra` and `staticd`, plus `ospfd`, `ospf6d`, `bgpd` and `bfdd` as configured.
+EasyIMS runs **FRRouting** (FRR 10.5 from the Ubuntu archive). The installer puts it on the host and leaves it stopped; it starts when you set up routing and stops when you turn routing off. EasyIMS writes all of FRR's configuration (`/etc/frr/frr.conf` and `/etc/frr/daemons`) from the settings on the section, and starts only the daemons it needs: `zebra` and `staticd`, plus `ospfd`, `ospf6d`, `bgpd` and `bfdd` as configured.
 
 ### One change, one review, one rollback
 
@@ -42,7 +42,7 @@ Routing settings are part of the host network model, like interfaces and the fir
 3. The change applies with a confirmation deadline. The pending panel shows the neighbors coming up live. Press **Keep** once they are up; otherwise the whole change, `frr.conf` included, is reverted at the deadline. If the host reboots inside the window, the boot guard restores the previous files before FRR starts.
 4. After applying, EasyIMS checks that FRR's running configuration now matches the file exactly. A leftover difference in EasyIMS's own lines reverts the change at once; one in the Advanced snippet is shown as a warning.
 
-The change is recorded as a **network.apply** job with each step's output, and in the History tab.
+The change is recorded as a **network.apply** job with each step's output, and in the History section.
 
 ### What is announced
 
@@ -58,7 +58,7 @@ Loopback addresses, the management subnet and the UE pools can't be announced. A
 
 By default EasyIMS accepts **everything** the neighbors send, except what the always-on **import guard** rejects:
 
-- routes to the management sources (Firewall tab) and to your own browser's address at the time of the change, and every route that covers them, down to a `/1`;
+- routes to the management sources (Firewall section) and to your own browser's address at the time of the change, and every route that covers them, down to a `/1`;
 - this host's connected subnets and its own announced prefixes, and every route that covers them;
 - loopback, link-local, multicast, `0.0.0.0/8` and their IPv6 equivalents.
 
@@ -74,7 +74,7 @@ The usual case is a packet core that announces its UE pools to EasyIMS alone. Wh
 
 A static route beats a learned route for the same prefix. In particular, the static default gateway stays in use and a learned default route only takes over if that gateway's link goes down. To prefer a learned default, turn on **Prefer a learned default**: the static default becomes a floating route (distance 250) that applies only while no default is learned. The review warns that this changes the path to your browser if you reach the host through the default route.
 
-UE pool routes have a **Route source** (Routes tab, UE pool dialog):
+UE pool routes have a **Route source** (Routes section, UE pool dialog):
 
 | Source | Meaning |
 |---|---|
@@ -103,11 +103,11 @@ It never fixes drift by itself. The banner shows the difference and offers two w
 
 ## The setup wizard
 
-**Set up dynamic routing** opens a wizard with four steps and a review. Every value can be changed later on the tab.
+**Set up dynamic routing** opens a wizard with four steps and a review. Every value can be changed later on the section.
 
 ### 1. Transit link
 
-The interface that faces the router: an ethernet, bond or VLAN interface with a static IPv4 address. Add a VLAN on the Interfaces tab first if you need one; a dedicated transit VLAN with a `/30` or `/31` is the usual choice. The wizard shows the interface's address, whether it is a point-to-point or shared segment, and its MTU (OSPF needs the same MTU on both ends). On a `/30` or `/31` it suggests the neighbor's address and a point-to-point link.
+The interface that faces the router: an ethernet, bond or VLAN interface with a static IPv4 address. Add a VLAN on the Interfaces section first if you need one; a dedicated transit VLAN with a `/30` or `/31` is the usual choice. The wizard shows the interface's address, whether it is a point-to-point or shared segment, and its MTU (OSPF needs the same MTU on both ends). On a `/30` or `/31` it suggests the neighbor's address and a point-to-point link.
 
 > [!WARNING]
 > If the interface carries your management session (it holds the default gateway or the address you are connected to), the wizard says so. It is allowed: learned routes can never replace the path to the management sources, and a mistake is reverted at the deadline. A separate transit link or VLAN is still recommended.
@@ -143,7 +143,7 @@ What to announce: the host's service addresses and subnets are listed with what 
 | Choice | Accepts |
 |---|---|
 | **Everything** (default) | Everything the guard and max-prefix allow |
-| **Default route and UE pools** | A default route and the UE pools configured on the Routes tab |
+| **Default route and UE pools** | A default route and the UE pools configured on the Routes section |
 | **Default route only** | |
 | **UE pools only** | |
 | **Nothing (only announce)** | |
@@ -155,7 +155,7 @@ The step lists what the guard always rejects, in plain words, and has **Never le
 
 A one-line summary of the setup and anything still missing. **Review and apply** opens the normal network review.
 
-## After setup: the tab
+## After setup: the section
 
 | Card | What it shows |
 |---|---|
@@ -187,7 +187,7 @@ FRR lines EasyIMS has no setting for (for example a route-map or a BGP neighbor 
 
 A core router at `192.0.2.1` on VLAN 40, area `0.0.0.10`, with HMAC-SHA-256 key ID 1. The P-CSCF and media use `198.51.100.10/32` on the dummy interface `ims0`.
 
-1. Interfaces tab: add VLAN 40 with `192.0.2.2/30`; apply and keep.
+1. Interfaces section: add VLAN 40 with `192.0.2.2/30`; apply and keep.
 2. Dynamic routing, **Set up dynamic routing**. Transit link: the VLAN. The wizard suggests point-to-point.
 3. Routing: OSPF on, area `0.0.0.10`, HMAC-SHA-256, key ID 1, **Generate** a key and set the same on the router.
 4. Advertise: tick `198.51.100.10/32` on `ims0`, over OSPF.
@@ -225,7 +225,7 @@ The core at `192.0.2.1` in AS 64513 and this host at `192.0.2.2` share a transit
 2. Routing (General settings): BGP on, local AS `64512`. Turning BGP on restarts FRR once, so OSPF re-forms (about 15 seconds).
 3. Neighbor `192.0.2.1`, remote AS `64513`, BFD on, **Its own import policy** on with **UE pools only**. A max-prefix of 100 is plenty.
 4. What this host learns: keep **Never learn the UE pools** on, so OSPF never brings the pools in.
-5. Routes tab: each UE pool's **Route source** **Learned, static fallback**, so the static route to the core takes over while the session is down.
+5. Routes section: each UE pool's **Route source** **Learned, static fallback**, so the static route to the core takes over while the session is down.
 6. Review and apply. Once the neighbor is **Established** with 2 routes accepted and the UE pool card shows them learned over BGP, click **Keep**.
 
 ### A high-availability core (active/standby pair)
@@ -246,7 +246,7 @@ If a routing change locks you out, wait: an unconfirmed change reverts at its de
 sudo easyimsctl routing disable
 ```
 
-It stops and disables FRR, removes the routing firewall rules, puts FRR's package files back, and turns routing off in the saved network settings (recorded in the History tab and the audit log). Learned UE pools become static routes to their packet core host again at the next network change. It refuses while another network change waits for confirmation.
+It stops and disables FRR, removes the routing firewall rules, puts FRR's package files back, and turns routing off in the saved network settings (recorded in the History section and the audit log). Learned UE pools become static routes to their packet core host again at the next network change. It refuses while another network change waits for confirmation.
 
 ## Best practices
 
@@ -256,7 +256,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 - **Announce `/32` service addresses on a dummy interface**, so the services stay reachable over any transit that is up.
 - **Turn on BFD** when there are two paths, so failover takes under a second.
 - **Watch the Received view** after the first apply: filtered routes show what the guard or the policy rejected, and why.
-- **Don't edit `frr.conf` or use `vtysh` to configure.** Use the tab or the Advanced snippet; drift is shown, never kept silently.
+- **Don't edit `frr.conf` or use `vtysh` to configure.** Use the section or the Advanced snippet; drift is shown, never kept silently.
 
 ## Common mistakes
 

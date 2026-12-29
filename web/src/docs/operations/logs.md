@@ -23,7 +23,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 
 ![Metrics and logs](img/operations-observability-stack.svg "Logs go from the journal through the agent, which masks secrets, to the live log, downloads and syslog shipping")
 
-## The Live log tab
+## The Live log section
 
 | Control | What it does |
 |---|---|
@@ -37,7 +37,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 
 The live view starts with the last 100 lines and streams new ones over a WebSocket.
 
-## The Shipping tab
+## The Shipping section
 
 Log shipping forwards the central log to syslog receivers (rsyslog, syslog-ng, a SIEM, a log collector) as the lines are logged, over UDP, TCP or TLS. Each destination has its own transport, message style and filters.
 

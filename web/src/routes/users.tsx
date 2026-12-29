@@ -1,3 +1,6 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -6,7 +9,7 @@ import { api, errorMessage, unwrap, type Role, type User } from '@/lib/api'
 import { useMe } from '@/lib/auth'
 import { fmtRelative, fmtTime } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Switch, Table, Td, Th } from '@/components/ui'
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Spinner, Switch, Table, Td, Th } from '@/components/ui'
 import { HistoryButton } from '@/components/history/SettingsHistory'
 
 function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string[]; onChange: (v: string[]) => void }) {
@@ -241,10 +244,13 @@ function TokensPanel() {
   )
 }
 
+type UsersTab = 'users' | 'roles' | 'tokens'
+const tabItems = pageSections<UsersTab>('/users')
+
 export function UsersPage() {
   const qc = useQueryClient()
   const { data: me } = useMe()
-  const [tab, setTab] = useState<'users' | 'roles' | 'tokens'>('users')
+  const [tab, setTab] = useSection('/users', tabItems)
   const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(api.GET('/users')) })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => unwrap(api.GET('/roles')) })
   const [edit, setEdit] = useState<{ user?: User } | undefined>()
@@ -283,6 +289,7 @@ export function UsersPage() {
   })
 
   return (
+    <SectionLayout id="users" title="Users & access" sections={tabItems} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<Users className="size-4.5" />}
@@ -300,19 +307,7 @@ export function UsersPage() {
           ) : null
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'users', label: 'Users' },
-            { value: 'roles', label: 'Roles' },
-            { value: 'tokens', label: 'API tokens' },
-          ]}
-        />
-      </div>
-
-      {tab === 'users' && (
+            {tab === 'users' && (
         <Card>
           <ErrorBox error={users.error} className="m-4" />
           {users.isLoading ? (
@@ -456,6 +451,7 @@ export function UsersPage() {
         The account and its sessions and API tokens are removed. Audit records keep the username.
       </Confirm>
     </Page>
+    </SectionLayout>
   )
 }
 

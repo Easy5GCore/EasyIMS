@@ -1,3 +1,5 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
@@ -15,7 +17,6 @@ import {
   Dot,
   ErrorBox,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -88,7 +89,8 @@ export function DashboardsPage() {
   const up = targets.filter((t) => t.health === "up").length;
   const grafanaUp = !!st?.grafana.up;
 
-  return (
+  const boards: SectionItem<string>[] = (d?.dashboards ?? []).map((b) => ({ id: b.uid, label: b.title.replace(/^IMS: /, "") }));
+  const body = (
     <Page wide>
       <PageHeader
         title="Dashboards"
@@ -180,15 +182,7 @@ export function DashboardsPage() {
           {grafanaUp && board && (
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-                <Segmented
-                  value={board.uid}
-                  onChange={setChosen}
-                  options={d.dashboards.map((b) => ({
-                    value: b.uid,
-                    label: b.title.replace(/^IMS: /, ""),
-                    title: b.description,
-                  }))}
-                />
+                <span className="min-w-0 truncate text-[13px] font-medium">{board.title.replace(/^IMS: /, "")}</span>
                 <span className="hidden truncate text-xs text-fg-muted xl:block">
                   {board.description}
                 </span>
@@ -259,5 +253,13 @@ export function DashboardsPage() {
         </div>
       )}
     </Page>
+  );
+  // One navbar item per Grafana board; without boards (monitoring off, Grafana down) just the page.
+  return boards.length > 0 ? (
+    <SectionLayout id="dashboards" title="Dashboards" sections={boards} current={board?.uid ?? ""} onSelect={setChosen}>
+      {body}
+    </SectionLayout>
+  ) : (
+    body
   );
 }

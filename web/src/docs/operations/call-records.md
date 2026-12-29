@@ -40,7 +40,7 @@ Filter by number, dates, result, direction, access network (VoLTE, VoNR, VoWiFi,
 
 ## Usage reports
 
-The **Usage reports** tab adds up the calls started in a period: totals (calls, answered, talk time, video, forwarded, voicemail), calls per day, the ten top callers, each number's calls placed and received, and PSTN calls and minutes per carrier. Days are UTC days. The built-in test phone's calls are left out.
+The **Usage reports** section adds up the calls started in a period: totals (calls, answered, talk time, video, forwarded, voicemail), calls per day, the ten top callers, each number's calls placed and received, and PSTN calls and minutes per carrier. Days are UTC days. The built-in test phone's calls are left out.
 
 ## Retention
 

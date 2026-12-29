@@ -1,3 +1,4 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
 import { Fragment, lazy, Suspense, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -398,6 +399,7 @@ export function SubscriberDetailPage() {
   }
 
   return (
+    <SectionLayout id="subscriber" title="Subscriber" sections={tabs.map((t) => ({ id: t.key, label: t.label }))} current={tab} onSelect={setTab}>
     <Page>
       {back}
       <PageHeader
@@ -475,31 +477,6 @@ export function SubscriberDetailPage() {
       />
       <ErrorBox error={error ?? toggle.error} className="mb-4" />
 
-      <div
-        role="tablist"
-        className="mb-4 flex gap-1 overflow-x-auto border-b border-line"
-      >
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={cn(
-                "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] whitespace-nowrap transition-colors",
-                tab === t.key
-                  ? "border-accent font-medium text-fg"
-                  : "border-transparent text-fg-muted hover:text-fg",
-              )}
-            >
-              <Icon className="size-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
 
       {tab === "overview" && (
         <OverviewTab s={s} domain={domain} fast={fast} lastDereg={lastDereg} />
@@ -573,6 +550,7 @@ export function SubscriberDetailPage() {
         Nothing changes in the packet core.
       </Confirm>
     </Page>
+    </SectionLayout>
   );
 }
 

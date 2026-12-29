@@ -39,7 +39,7 @@ Where the SIP trace was capturing during the run, the step links to the dialog t
 
 ## Call a phone
 
-The **Call a phone** tab places a call from a test line to any phone, on demand, to check a subscriber's calls and audio without a second handset. It works while the schedule is off, and it needs the `testphone.manage` permission.
+The **Call a phone** section places a call from a test line to any phone, on demand, to check a subscriber's calls and audio without a second handset. It works while the schedule is off, and it needs the `testphone.manage` permission.
 
 ### Options
 
@@ -54,7 +54,7 @@ Emergency numbers (the ones set on the PSTN page) and `urn:service:sos` are refu
 
 1. **Test lines in the HSS** and **Register A** (or B), as in a scheduled run. Only the calling line registers.
 2. **Call set-up.** The line sends the INVITE to the P-CSCF as a VoLTE phone does. It advertises the MMTel service and reliable provisional responses (100rel). The SDP offer lists AMR-WB, AMR, PCMA and PCMU. AMR-WB and AMR are each offered in both payload formats (bandwidth-efficient and octet-aligned), and DTMF events are offered as well. When the phone sends 183 Session Progress or 180 Ringing reliably, the line answers each with a PRACK. The step passes at the first 183 or 180, or at the answer itself when a phone answers without ringing.
-3. **Call answered.** The phone answers with 200 OK and the line sends the ACK. The tab shows who answered: the identity the network asserted (P-Asserted-Identity), the phone's software (User-Agent), and **forwarded** when the network says the call was diverted, for example to voicemail.
+3. **Call answered.** The phone answers with 200 OK and the line sends the ACK. The section shows who answered: the identity the network asserted (P-Asserted-Identity), the phone's software (User-Agent), and **forwarded** when the network says the call was diverted, for example to voicemail.
 4. **Tone to the callee.** The line plays a beep every second: 1 kHz for 0.4 s, at a comfortable level. It uses the codec the phone chose. For AMR-WB and AMR it uses the phone's payload format and the highest rate the phone's mode-set allows, up to 12.65 kbit/s (AMR-WB) or 12.2 kbit/s (AMR). It follows the phone's codec mode requests (CMR) when the answer allows mode changes. The step reports how many packets were sent. When the phone sends RTCP reports, the step also reports what the phone received, lost, its jitter and the round trip. A phone that reports it received nothing fails the step.
 5. **Audio from the callee.** The line measures what the phone sends, from the RTP sequence numbers and timestamps (RFC 3550): packets, packets lost, jitter, the first packet's time after the answer, and the longest gap. For AMR it also counts speech and silence (SID) frames. The step fails when nothing arrives.
 6. **Hang up.** The line sends BYE when the time is up or you press **Hang up**. If the phone hangs up first, the line answers its BYE.
@@ -64,7 +64,7 @@ If the phone changes the session mid-call (an UPDATE or re-INVITE with a new SDP
 
 ### Live progress
 
-While the call is up, the tab shows it as it happens:
+While the call is up, the section shows it as it happens:
 
 - each SIP message sent and received: the INVITE, 100 Trying, 183 or 180, PRACK, 200 OK, ACK, BYE;
 - the call's state;
@@ -87,7 +87,7 @@ Many phones send no RTCP. Then what the phone received is not known; listen on t
 
 ### Who sees what
 
-Calls are kept in the **Runs** tab with the scheduled runs. They are marked **Call to** with the number, and you can filter by **Self-tests** or **Calls to phones**. They follow the same retention. A call to a phone never changes the test phone's state, its Health card, its metrics or the 24-hour pass count: those describe the scheduled test of the IMS core only.
+Calls are kept in the **Runs** section with the scheduled runs. They are marked **Call to** with the number, and you can filter by **Self-tests** or **Calls to phones**. They follow the same retention. A call to a phone never changes the test phone's state, its Health card, its metrics or the 24-hour pass count: those describe the scheduled test of the IMS core only.
 
 A call names a subscriber, and its SIP messages carry the phone's identity. So the number called, who answered and the SIP messages are shown only to users who also have `subscribers.read`; others see "Call to a phone". Every call is written to the [audit log](/docs/operations/audit) once, as `testphone.call` with the line, the number (masked to its last four digits) and the times; pressing **Hang up** adds `testphone.call.hangup`.
 
@@ -99,7 +99,7 @@ A call names a subscriber, and its SIP messages carry the phone's identity. So t
 
 ## Supplementary services (forwarding)
 
-The **Supplementary services** tab answers "was this subscriber's call forward saved, and does the
+The **Supplementary services** section answers "was this subscriber's call forward saved, and does the
 network apply it?" in one click. Pick a subscriber (it needs `subscribers.read`, because it names a
 real person's number).
 

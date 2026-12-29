@@ -1,11 +1,13 @@
 // Alerts (ADR-0042): where EasyIMS sends a message when something it
 // watches fails or recovers. Channels are where messages go, rules say what
 // raises one and how, History lists what was sent.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BellRing, History, ListChecks, Pencil, Plus, Radio, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { BellRing, Pencil, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
@@ -25,7 +27,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Switch,
@@ -57,54 +58,31 @@ import {
 import { useLiveQuery } from "@/lib/live";
 
 type TabKey = "channels" | "rules" | "history";
+const tabItems = pageSections<TabKey>("/alerts");
 
 /** validateAlertsSearch: /alerts?tab=history opens a tab. */
 export function validateAlertsSearch(s: Record<string, unknown>): { tab?: string } {
   return typeof s.tab === "string" ? { tab: s.tab } : {};
 }
 
-const tabs: { key: TabKey; title: string; icon: typeof Radio }[] = [
-  { key: "channels", title: "Channels", icon: Radio },
-  { key: "rules", title: "Rules", icon: ListChecks },
-  { key: "history", title: "History", icon: History },
-];
 
 export function AlertsPage() {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { tab?: string };
   const can = useCan();
   const writable = can("system.write");
-  const tab: TabKey = tabs.some((t) => t.key === search.tab) ? (search.tab as TabKey) : "channels";
-  const setTab = (k: TabKey) => void navigate({ to: "/alerts", search: { tab: k }, replace: true });
+  const [tab, setTab] = useSection("/alerts", tabItems);
   const channels = useQuery({
     queryKey: ["alerts", "channels"],
     queryFn: () => unwrap(api.GET("/alerts/channels")),
   });
   return (
+    <SectionLayout id="alerts" title="Alerts" sections={tabItems} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<BellRing className="size-4.5" />}
         title="Alerts"
         description="Get a message when something EasyIMS watches fails, and another when it recovers: an IMS function or a Diameter peer is down, a backup or the scheduled test call failed, phones dropped off, a component keeps crashing. Channels are where messages go; rules say what raises one."
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented<TabKey>
-          value={tab}
-          onChange={setTab}
-          options={tabs.map((t) => {
-            const Icon = t.icon;
-            return {
-              value: t.key,
-              label: (
-                <>
-                  <Icon className="size-3.5" /> {t.title}
-                </>
-              ),
-            };
-          })}
-        />
-      </div>
-      <ErrorBox error={channels.error} className="mb-4" />
+            <ErrorBox error={channels.error} className="mb-4" />
       {channels.isPending && (
         <Card className="flex items-center gap-3 px-4 py-6 text-[13px] text-fg-muted">
           <Spinner /> Loading…
@@ -114,6 +92,7 @@ export function AlertsPage() {
       {channels.data && tab === "rules" && <RulesTab channels={channels.data} writable={writable} />}
       {channels.data && tab === "history" && <HistoryTab />}
     </Page>
+    </SectionLayout>
   );
 }
 
