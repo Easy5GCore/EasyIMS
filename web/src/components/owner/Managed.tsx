@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { Button, Callout } from "@/components/ui";
+import { SectionBannerContext, useSectionBannerSlot } from "@/components/layout/SectionLayout";
 import { useMe } from "@/lib/auth";
 import { appPath, embed } from "@/lib/env";
 import { isReadOnlyPage, locked, managerUrl, showsBanner } from "@/lib/owner";
@@ -25,7 +26,7 @@ export function ManagedBanner() {
   if (!banner || !st?.owner) return null;
   const url = managerUrl(st.owner);
   return (
-    <div className="px-4 pt-4 sm:px-6 lg:px-8">
+    <div className="px-4 pt-4 sm:px-6 lg:px-8" data-keep-enabled>
       <Callout tone="accent" title={`Managed by EasyManager: ${st.owner.name}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p>
@@ -87,5 +88,17 @@ export function ReadOnlyGate({ children }: { children: ReactNode }) {
     <div ref={ref} className="contents" data-read-only={readOnly || undefined}>
       {children}
     </div>
+  );
+}
+
+/** OwnedPage is the shell's page frame: the banner and the read-only gate. A page with a section navbar shows the
+ * banner at the top of its right column, so the navbar runs the full height. */
+export function OwnedPage({ children }: { children: ReactNode }) {
+  const slot = useSectionBannerSlot(<ManagedBanner />);
+  return (
+    <SectionBannerContext.Provider value={slot.value}>
+      {slot.shellShows && slot.value.node}
+      <ReadOnlyGate>{children}</ReadOnlyGate>
+    </SectionBannerContext.Provider>
   );
 }
