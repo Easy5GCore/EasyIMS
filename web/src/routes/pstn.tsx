@@ -1,3 +1,7 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useBlocker, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,22 +10,13 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
-  FileDiff,
-  Gauge,
-  Grid3x3,
-  Hash,
-  ListOrdered,
   KeyRound,
   Pencil,
   PhoneOutgoing,
-  Network,
   Play,
   Plus,
-  Route as RouteIcon,
-  Save,
+    Save,
   Server,
-  Settings2,
-  Siren,
   Trash2,
   Undo2,
   WandSparkles,
@@ -48,7 +43,6 @@ import {
   Td,
   Th,
   Tip,
-  Segmented,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
@@ -84,22 +78,10 @@ type PSTNStatus = Schemas["PSTNStatus"];
 type CarrierStatus = Schemas["CarrierStatus"];
 type Site = Schemas["Site"];
 
-const sections = [
-  { key: "overview", title: "Overview", icon: Gauge },
-  { key: "carriers", title: "Carriers", icon: Server },
-  { key: "routes", title: "Routes", icon: RouteIcon },
-  { key: "rules", title: "Rules", icon: ListOrdered },
-  { key: "pbx", title: "PBX", icon: Network },
-  { key: "numbers", title: "Numbers", icon: Hash },
-  { key: "short-codes", title: "Short codes", icon: Grid3x3 },
-  { key: "emergency", title: "Emergency", icon: Siren },
-  { key: "gateway", title: "Gateway", icon: Settings2 },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-] as const;
-type SectionKey = (typeof sections)[number]["key"];
+type BaseKey = "overview" | "carriers" | "routes" | "rules" | "pbx" | "numbers" | "short-codes" | "emergency" | "gateway";
+type SectionKey = BaseKey | "review" | "deploy";
 
-const areaSection: Record<Area, SectionKey> = {
+const areaSection: Record<Area, BaseKey> = {
   gateway: "gateway",
   carriers: "carriers",
   routes: "routes",
@@ -128,9 +110,6 @@ export function PSTNPage() {
   const writable = can("config.write");
   const qc = useQueryClient();
   const search = useSearch({ strict: false }) as { section?: string };
-  const linked = sections.find(
-    (s) => s.key === search.section && s.key !== "review" && s.key !== "deploy",
-  )?.key;
   const st = useQuery({
     queryKey: ["pstn"],
     queryFn: () => unwrap(api.GET("/pstn")),
@@ -143,7 +122,18 @@ export function PSTNPage() {
   });
   const [work, setWork] = useState<PSTN>();
   const [base, setBase] = useState<string>();
-  const [section, setSection] = useState<SectionKey>(linked ?? "overview");
+  const plainItems: SectionItem<BaseKey>[] = pageSections<BaseKey>("/pstn");
+  const [picked, selectSection] = useSection("/pstn", plainItems);
+  // Review and Deploy are the Review & deploy button's steps: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<"review" | "deploy">();
+  const section: SectionKey = apply ?? picked;
+  const setSection = (k: SectionKey) => {
+    if (k === "review" || k === "deploy") setApply(k);
+    else {
+      setApply(undefined);
+      selectSection(k);
+    }
+  };
   const [wizard, setWizard] = useState(false);
   // Discarding restarts the wizard, whose carrier step keeps its own copy.
   const [wizardKey, setWizardKey] = useState(0);
@@ -159,10 +149,10 @@ export function PSTNPage() {
     if (st.data && !work) {
       load(st.data.pstn);
       // Nothing set up yet: start with the wizard rather than the raw sections.
-      if (writable && st.data.pstn.carriers.length === 0 && !linked)
+      if (writable && st.data.pstn.carriers.length === 0 && !search.section)
         setWizard(true);
     }
-  }, [st.data, work, writable, linked]);
+  }, [st.data, work, writable, search.section]);
 
   const dirty = useMemo(
     () => !!work && base !== undefined && canon(work) !== base,
@@ -237,7 +227,7 @@ export function PSTNPage() {
 
   const problems = state.problems;
   const problemSections = new Set(problems.map(problemSection));
-  const counts: Partial<Record<SectionKey, number>> = {
+  const counts: Partial<Record<BaseKey, number>> = {
     carriers: work.carriers.length,
     routes: work.routes.length,
     rules: (work.rules ?? []).length,
@@ -246,8 +236,26 @@ export function PSTNPage() {
     "short-codes": work.short_codes.length,
   };
   const editing = section !== "review" && section !== "deploy";
+  const items: SectionItem<BaseKey>[] = plainItems.map((s) => ({
+    ...s,
+    ...(problemSections.has(s.id)
+      ? { badge: "!", tone: "warn" as const }
+      : counts[s.id] !== undefined
+        ? { badge: counts[s.id] }
+        : {}),
+  }));
 
   return (
+    <SectionLayout
+      id="pstn"
+      title="PSTN Breakout"
+      sections={items}
+      current={section as BaseKey}
+      onSelect={(k) => {
+        setWizard(false);
+        setSection(k);
+      }}
+    >
     <Page>
       <PageHeader
         icon={<PhoneOutgoing className="size-4.5" />}
@@ -313,39 +321,6 @@ export function PSTNPage() {
             </Callout>
           )}
 
-          <div className="mb-4 flex justify-center">
-            <Segmented<SectionKey>
-              value={section}
-              onChange={(k) => (k === "review" ? void review() : setSection(k))}
-              options={sections.map((s) => {
-                const Icon = s.icon;
-                return {
-                  value: s.key,
-                  disabled:
-                    (s.key === "deploy" && !jobId) ||
-                    deploy.isPending ||
-                    (s.key === "review" && save.isPending),
-                  label: (
-                    <>
-                      <Icon className="size-3.5" /> {s.title}
-                      {problemSections.has(s.key) && (
-                        <Tip content="Has problems">
-                          <span>
-                            <Dot tone="warn" />
-                          </span>
-                        </Tip>
-                      )}
-                      {counts[s.key] !== undefined && (
-                        <span className="text-[11px] text-fg-subtle tabular-nums">
-                          {counts[s.key]}
-                        </span>
-                      )}
-                    </>
-                  ),
-                };
-              })}
-            />
-          </div>
 
           <div className="min-w-0">
             {section === "overview" && (
@@ -481,6 +456,7 @@ export function PSTNPage() {
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }
 

@@ -1,6 +1,8 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Clock,
   Download,
@@ -31,7 +33,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Switch,
@@ -713,21 +714,13 @@ export function SystemPage() {
   const backups = can("backup.full");
   // Diagnostics needs diag.run (admin and operator).
   const diag = can("diag.run");
-  const search = useSearch({ strict: false }) as { tab?: Tab };
-  const navigate = useNavigate();
-  const tab: Tab =
-    search.tab &&
-    (search.tab !== "backup" || backups) &&
-    (search.tab !== "diag" || diag)
-      ? search.tab
-      : "time";
-  const setTab = (t: Tab) =>
-    void navigate({
-      to: "/system",
-      search: t === "time" ? {} : { tab: t },
-      replace: true,
-    });
+  const items = pageSections<Tab>("/system").map((i) => ({
+    ...i,
+    hidden: (i.id === "backup" && !backups) || (i.id === "diag" && !diag),
+  }));
+  const [tab, setTab] = useSection("/system", items);
   return (
+    <SectionLayout id="system" title="System" sections={items} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Clock className="size-4.5" />}
@@ -737,25 +730,12 @@ export function SystemPage() {
           <>
           <AuditHistoryButton
             title="System history"
-            description="Every change made on this page, newest first, from the audit log: the hostname, the operating system settings (swap, kernel parameters, SSH access, storage, updates, shutdown), the GUI's certificate and backups. These settings keep no earlier versions, so there is nothing to roll back to here; change them again on their tab."
+            description="Every change made on this page, newest first, from the audit log: the hostname, the operating system settings (swap, kernel parameters, SSH access, storage, updates, shutdown), the GUI's certificate and backups. These settings keep no earlier versions, so there is nothing to roll back to here; change them again in their section."
             groups={systemHistoryGroups}
             initial={tab}
             describe={describeSystemChange}
           />
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: "time", label: "Time" },
-              { value: "host", label: "Host" },
-              { value: "os", label: "Operating system" },
-              { value: "tls", label: "Certificate" },
-              ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
-              ...(backups
-                ? [{ value: "backup" as const, label: "Backup & restore" }]
-                : []),
-            ]}
-          />
+
           </>
         }
       />
@@ -770,5 +750,6 @@ export function SystemPage() {
       {tab === "diag" && <DiagnosticsTab />}
       {tab === "backup" && <BackupTab />}
     </Page>
+    </SectionLayout>
   );
 }

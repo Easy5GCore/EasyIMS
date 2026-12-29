@@ -18,7 +18,7 @@ and is off until you turn it on.
 ### Mailbox
 
 Each subscriber can have one mailbox, numbered by their MSISDN. A mailbox is off until an operator
-turns it on, on the subscriber's **Voicemail** tab. It keeps the subscriber's messages (new and
+turns it on, on the subscriber's **Voicemail** section. It keeps the subscriber's messages (new and
 heard), their recorded greetings, and a PIN.
 
 ### Which calls go to voicemail
@@ -139,7 +139,7 @@ retention sweep report theirs too.
 | SMS only to phones without a SIP subscription | off | Off sends both; on sends the SMS only when no phone of the subscriber has subscribed. |
 | Addresses and media ports | `127.0.1.9`, 5060, 5062, 36000–36999 | Loopback only; the media range must not overlap rtpengine's, the PSTN gateway's or the conference focus's. |
 
-## A subscriber's Voicemail tab
+## A subscriber's Voicemail section
 
 - **Mailbox**: on or off, and the conditions, with the *Leave no-answer to the phone* preset.
 - **PIN and message waiting**: the counts, whether a PIN is set (and a lockout), the phones subscribed
@@ -157,10 +157,10 @@ mailbox exists.
 
 | Symptom | Check |
 |---|---|
-| Calls are not recorded | Voicemail is on and deployed; the subscriber's mailbox is on and takes the condition; no forward is set for it (Supplementary services tab). The TAS log shows `MMTel: voicemail deposit`. |
+| Calls are not recorded | Voicemail is on and deployed; the subscriber's mailbox is on and takes the condition; no forward is set for it (Supplementary services section). The TAS log shows `MMTel: voicemail deposit`. |
 | The phone's voicemail button does nothing or calls another number | The voicemail number on the phone (see the voicemail guide). |
-| No message-waiting icon | The Voicemail tab shows whether the phone subscribed; press **Send indication again**. If the phone never subscribes, keep *By SMS* on and check the SMS page for the indication. |
-| "Mailbox locked" | Five wrong PINs: wait 15 minutes, or set a new PIN on the Voicemail tab. |
+| No message-waiting icon | The Voicemail section shows whether the phone subscribed; press **Send indication again**. If the phone never subscribes, keep *By SMS* on and check the SMS page for the indication. |
+| "Mailbox locked" | Five wrong PINs: wait 15 minutes, or set a new PIN on the Voicemail section. |
 | A message is silent | The voicemail media ports must not be used by anything else; check `asterisk-voicemail` in the Logs page for RTP errors. |
 
 ## See also

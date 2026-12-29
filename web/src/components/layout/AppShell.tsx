@@ -49,7 +49,8 @@ import { cn } from "@/lib/utils";
 import { groupComponents, type NavEntry } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
 import navShared from "@/lib/nav.shared.json" with { type: "json" };
-import { embed, withBase } from "@/lib/env";
+import { EMBED } from "@/lib/base";
+import { withBase } from "@/lib/env";
 import { useEmbedBridge } from "@/lib/embed";
 import { ManagedBanner, ReadOnlyGate } from "@/components/owner/Managed";
 import { useLiveQuery } from "@/lib/live";
@@ -423,7 +424,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const name = me?.display_name || me?.username;
   // Embedded in EasyManager's console: only the page. EasyManager has the
   // navigation, the host name and the sign-in.
-  if (embed) {
+  if (EMBED) {
     return (
       <main id="main" className="h-full min-h-0 overflow-y-auto">
         {children}

@@ -232,7 +232,7 @@ replaces them all. See [Backup and restore](/docs/operations/backup-and-restore#
 
 ### The subscriber's page
 
-| Tab | What you can do |
+| Section | What you can do |
 |---|---|
 | Overview | Identity (IMSI, MSISDNs, ICCID, SIM, whether keys are set, the private identity) and status: HSS access, IMS registration, serving S-CSCF and P-CSCF, serving MME, PDN sessions. Also the PSTN numbers (DIDs) that ring this subscriber. |
 | SIM & authentication | SIM card details (ICCID, vendor, batch, eSIM, activation code), AMF, SQN and the 2G algorithm; set, replace or clear the keys and SIM secrets (PINs, PUKs, ADM1 and others). |
@@ -245,7 +245,7 @@ authentications; a phone registered now stays registered until it registers agai
 keys** (for a SIM swap; change the core too) and **Delete** (removes the subscriber from the HSS;
 nothing changes in the packet core).
 
-The Overview tab's **Registration at the S-CSCF** card is the S-CSCF's live view: the public
+The Overview section's **Registration at the S-CSCF** card is the S-CSCF's live view: the public
 identity it holds, its state, and each phone bound to it with its expiry and User-Agent.
 
 ### De-register

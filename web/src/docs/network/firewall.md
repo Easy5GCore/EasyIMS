@@ -19,15 +19,15 @@ The firewall expresses this with **address sets**, one per audience, and **servi
 - **Its own table.** The rules live in an nftables table of their own, `inet easyims`, loaded by `easyims-firewall.service` from `/etc/easyims/firewall.nft`. EasyIMS never flushes the whole ruleset, so rtpengine's own nftables rules and anything else on the host keep working.
 - **Priority.** The input chain runs just before the standard filter priority. A drop in it is final. An accept is not final across tables, so rtpengine's kernel media forwarding still applies its own rules.
 - **Base rules**, always: established and related traffic, loopback, invalid packets dropped, the ICMP and ICMPv6 messages IPv4 and IPv6 need to work (including IPv6 neighbour discovery), and DHCP client replies.
-- **Service rules**, generated from the services' addresses and ports (see [Service addresses](/docs/network/service-addresses)) and shown read-only on the Firewall tab with their service, protocol, ports, address and allowed sources. Loopback-only services get no rule; loopback traffic is always allowed and can't come from outside.
+- **Service rules**, generated from the services' addresses and ports (see [Service addresses](/docs/network/service-addresses)) and shown read-only on the Firewall section with their service, protocol, ports, address and allowed sources. Loopback-only services get no rule; loopback traffic is always allowed and can't come from outside.
 - **Applied like any network change.** Firewall edits go through the same review, apply and confirm-or-revert flow, so a rule that blocks your own browser is undone automatically (see [Changes and rollback](/docs/network/changes-and-rollback)). When an IMS deployment changes the services (for example DNS answering on a new address), EasyIMS refreshes the generated rules at once, keeping your management and SSH rules as confirmed.
-- **Carrier addresses** come from the PSTN carriers: each enabled carrier's hosts (names resolved when the ruleset is built) and extra source addresses form the `@carriers` set. You don't edit it on the Firewall tab.
+- **Carrier addresses** come from the PSTN carriers: each enabled carrier's hosts (names resolved when the ruleset is built) and extra source addresses form the `@carriers` set. You don't edit it on the Firewall section.
 
 ![Network zones and firewall sets](img/network-zones.svg "Each kind of peer reaches only its own services, through its address set")
 
 ## Firewall settings
 
-Network page, **Firewall** tab.
+Network page, **Firewall** section.
 
 ### Mode
 

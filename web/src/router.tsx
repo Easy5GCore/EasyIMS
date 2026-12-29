@@ -31,7 +31,7 @@ import { IMSSetupPage } from "@/routes/ims-setup";
 import { PSTNPage, validatePSTNSearch } from "@/routes/pstn";
 import { SMSPage, validateSMSSearch } from "@/routes/sms";
 import { MMSPage, validateMMSSearch } from "@/routes/mms";
-import { MMTelPage } from "@/routes/mmtel";
+import { MMTelPage, validateMMTelSearch } from "@/routes/mmtel";
 import { TestPhonePage, validateTestPhoneSearch } from "@/routes/testphone";
 import { WiFiPage } from "@/routes/wifi";
 import { validateWiFiSearch } from "@/lib/wifipage";
@@ -214,7 +214,12 @@ export function makeRouter(qc: QueryClient) {
         component: MMSPage,
         validateSearch: validateMMSSearch,
       }),
-      route("/mmtel", MMTelPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/mmtel",
+        component: MMTelPage,
+        validateSearch: validateMMTelSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/testphone",

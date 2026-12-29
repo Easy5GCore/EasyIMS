@@ -5,18 +5,17 @@
 // and deployed), Wi-Fi calling on/off with the ePDG it is written for
 // (the packet core profile), and the setup checklist for what lives
 // outside EasyIMS.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useBlocker, useSearch } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  AudioLines,
   BookOpen,
-  FileDiff,
-  Gauge,
-  ListChecks,
   Play,
-  RadioTower,
   Save,
   ScanSearch,
   Undo2,
@@ -34,10 +33,9 @@ import {
   stepTitle,
   toggleAck,
   wifiBody,
-  wifiSection,
-  wifiSections,
   type ChecklistKey,
   type EPDGKind,
+  type WiFiLinkSection,
   type WiFiSection,
   type WiFiSettings,
 } from "@/lib/wifipage";
@@ -58,7 +56,6 @@ import {
   Select,
   Spinner,
   Switch,
-  Segmented,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
@@ -86,16 +83,6 @@ type WiFiState = Schemas["WiFiState"];
 type CoreState = Schemas["CoreState"];
 type Site = Schemas["Site"];
 
-const sectionIcon: Record<WiFiSection, typeof Gauge> = {
-  overview: Gauge,
-  core: RadioTower,
-  qos: AudioLines,
-  check: ScanSearch,
-  checklist: ListChecks,
-  review: FileDiff,
-  deploy: Play,
-};
-
 const qosWord = (q: string | undefined) =>
   q === "cellular" ? "Same as cellular" : "Off";
 
@@ -107,7 +94,6 @@ export function WiFiPage() {
   const can = useCan();
   const writable = can("config.write");
   const qc = useQueryClient();
-  const search = useSearch({ strict: false }) as { section?: string };
   const st = useQuery({
     queryKey: ["wifi"],
     queryFn: () => unwrap(api.GET("/wifi")),
@@ -119,12 +105,18 @@ export function WiFiPage() {
   const health = useHealth(can("services.read"));
   const [work, setWork] = useState<WiFiSettings>();
   const [base, setBase] = useState<string>();
-  const [section, setSection] = useState<WiFiSection>(
-    wifiSection(search.section),
-  );
-  useEffect(() => {
-    if (search.section) setSection(wifiSection(search.section));
-  }, [search.section]);
+  const plainItems = pageSections<WiFiLinkSection>("/wifi");
+  const [picked, selectSection] = useSection("/wifi", plainItems);
+  // Review and Deploy are the Review & deploy button's steps: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<"review" | "deploy">();
+  const section: WiFiSection = apply ?? picked;
+  const setSection = (k: WiFiSection) => {
+    if (k === "review" || k === "deploy") setApply(k);
+    else {
+      setApply(undefined);
+      selectSection(k);
+    }
+  };
   const [jobId, setJobId] = useState<number>();
   const [toReview, setToReview] = useState(false);
 
@@ -206,7 +198,15 @@ export function WiFiPage() {
   const problemSection = (p: string): WiFiSection =>
     /QoS/i.test(p) ? "qos" : "check";
 
+  const items: SectionItem<WiFiLinkSection>[] = plainItems.map((s) => {
+    const warn =
+      (s.id === "checklist" && checklistWarn) ||
+      ((s.id === "qos" || s.id === "check") && state.problems.some((p) => problemSection(p) === s.id));
+    return warn ? { ...s, badge: "!", tone: "warn" as const } : s;
+  });
+
   return (
+    <SectionLayout id="wifi" title="Wi-Fi Calling" sections={items} current={section as WiFiLinkSection} onSelect={setSection}>
     <Page>
       <PageHeader
         icon={<Wifi className="size-4.5" />}
@@ -242,32 +242,6 @@ export function WiFiPage() {
         </Callout>
       )}
 
-<div className="mb-4 flex justify-center">
-<Segmented<WiFiSection>
-value={section}
-onChange={(k) => (k === "review" ? void review() : setSection(k))}
-options={wifiSections.map((s) => {
-const Icon = sectionIcon[s.key];
-const warn =
-(s.key === "checklist" && checklistWarn) ||
-((s.key === "qos" || s.key === "check") &&
-state.problems.some((p) => problemSection(p) === s.key));
-return {
-value: s.key,
-disabled:
-(s.key === "deploy" && !jobId) ||
-deploy.isPending ||
-(s.key === "review" && (save.isPending || !writable)),
-label: (
-<>
-<Icon className="size-3.5" /> {s.title}
-{warn && <Dot tone="warn" />}
-</>
-),
-};
-})}
-/>
-</div>
 
 
         <div className="min-w-0">
@@ -413,6 +387,7 @@ label: (
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }
 

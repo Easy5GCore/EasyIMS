@@ -1,17 +1,17 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import type { SectionItem } from "@/lib/sectionnav";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
-  Code2,
   FileCode2,
   FileText,
   FolderOpen,
   History,
   Info,
   Save,
-  SlidersHorizontal,
   Trash2,
   Undo2,
   Workflow,
@@ -20,7 +20,7 @@ import { api, errorMessage, unwrap, type ManagedFile } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { socket } from '@/lib/ws'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, Segmented, Spinner, Tip } from '@/components/ui'
+import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, Spinner, Tip } from '@/components/ui'
 import { CodeEditor } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { ComponentDocs } from '@/components/config/ComponentDocs'
@@ -97,36 +97,28 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
  */
 export function ComponentPage() {
   const { component } = useParams({ strict: false }) as { component: string }
-  const navigate = useNavigate()
   const page = tabbedPageOf(component)
   const comps = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')), staleTime: 15_000 })
   const banner = component === 'dns' ? <DNSBanner className="m-3 shrink-0" /> : null
   if (!page) return <ComponentBody component={component} />
   const present = new Set((comps.data ?? []).map((x) => x.name))
   const tabs = page.tabs.filter((t) => !comps.data || present.has(t.name))
+  const siblings =
+    tabs.length > 1
+      ? { title: page.title, items: tabs.map((t) => ({ name: t.name, label: t.label, draft: !!comps.data?.find((x) => x.name === t.name)?.has_draft })) }
+      : undefined
   return (
     <div className="flex h-full flex-col">
       {banner}
-      {tabs.length > 1 && (
-        <div className="flex shrink-0 justify-center border-b border-line bg-surface/50 px-5 py-2">
-          <Segmented<string>
-            value={component}
-            onChange={(name) => navigate({ to: '/config/$component', params: { component: name } })}
-            options={tabs.map((t) => {
-              const draft = comps.data?.find((x) => x.name === t.name)?.has_draft
-              return { value: t.name, label: <>{t.label}{draft && <span className="size-1.5 rounded-full bg-warn" title="Unapplied changes" />}</> }
-            })}
-          />
-        </div>
-      )}
       <div className="min-h-0 flex-1">
-        <ComponentBody key={component} component={component} />
+        <ComponentBody key={component} component={component} siblings={siblings} />
       </div>
     </div>
   )
 }
 
-function ComponentBody({ component }: { component: string }) {
+function ComponentBody({ component, siblings }: { component: string; siblings?: { title: string; items: { name: string; label: string; draft: boolean }[] } }) {
+  const navigate = useNavigate()
   const can = useCan()
   const qc = useQueryClient()
   const canWrite = can('config.write')
@@ -301,8 +293,22 @@ function ComponentBody({ component }: { component: string }) {
   }
   if (comp.error) return <ErrorBox error={comp.error} className="m-6" />
   const c = comp.data!
+  // The component's views are a second navbar (Settings, Advanced, Flow); components that share a page (DNS and the
+  // hosts file; Redis and MariaDB) are listed above them, each its own URL.
+  const group = siblings ? 'View' : undefined
+  const sections: SectionItem<string>[] = [
+    ...(siblings?.items.map((t) => ({ id: `comp:${t.name}`, label: t.label, group: siblings.title, ...(t.draft ? { badge: 'Draft', tone: 'warn' as const } : {}) })) ?? []),
+    { id: 'settings', label: 'Settings', group, hidden: !file.data?.format },
+    { id: 'advanced', label: 'Advanced', group },
+    ...(isCscf(component) ? [{ id: 'flow', label: 'Flow', group, hidden: !flowOk }] : []),
+  ]
+  const onSection = (id: string) => {
+    if (id.startsWith('comp:')) void navigate({ to: '/config/$component', params: { component: id.slice(5) } })
+    else void switchMode(id as Mode)
+  }
 
   return (
+    <SectionLayout id="config" title={c.title} sections={sections} current={mode} onSelect={onSection}>
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface/50 px-5 py-3">
@@ -371,17 +377,7 @@ function ComponentBody({ component }: { component: string }) {
           <section className="flex min-w-0 flex-1 flex-col">
             {/* File toolbar */}
             <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">
-              <Segmented<Mode>
-                value={mode}
-                onChange={switchMode}
-                options={[
-                  { value: 'settings', label: <><SlidersHorizontal className="size-3.5" /> Settings</>, disabled: !file.data?.format, title: file.data?.format ? undefined : 'No settings view for this file type' },
-                  { value: 'advanced', label: <><Code2 className="size-3.5" /> Advanced</> },
-                  ...(isCscf(component)
-                    ? [{ value: 'flow' as const, label: <><Workflow className="size-3.5" /> Flow</>, disabled: !flowOk, title: flowOk ? 'Flowchart of this script, with explanations (read-only)' : 'Only for Kamailio scripts' }]
-                    : []),
-                ]}
-              />
+
               <span className="mono truncate text-[12px] text-fg-muted">{selected}</span>
               {file.data?.in_draft && <Badge tone="warn">draft</Badge>}
               {mode === 'advanced' && !canAdvanced && <Badge>read-only</Badge>}
@@ -510,5 +506,6 @@ function ComponentBody({ component }: { component: string }) {
         Unapplied changes to {draftFiles} file{draftFiles === 1 ? '' : 's'} of {c.title} will be lost. The live configuration isn't affected.
       </Confirm>
     </div>
+    </SectionLayout>
   )
 }

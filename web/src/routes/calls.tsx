@@ -2,12 +2,14 @@
 // filtered and paged with a CSV export, and usage totals per day, per
 // subscriber, top callers and PSTN minutes per carrier. Logic and texts in
 // lib/callrecords.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { Fragment, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  BarChart3,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -59,7 +61,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Table,
@@ -68,6 +69,7 @@ import {
 } from "@/components/ui";
 
 type TabKey = "records" | "usage";
+const tabItems = pageSections<TabKey>("/calls");
 
 /** validateCallsSearch: /calls?tab=usage opens a tab (the Overview links there). */
 export function validateCallsSearch(s: Record<string, unknown>): { tab?: string } {
@@ -76,9 +78,9 @@ export function validateCallsSearch(s: Record<string, unknown>): { tab?: string 
 
 export function CallsPage() {
   const can = useCan();
-  const search = useSearch({ strict: false }) as { tab?: string };
-  const [tab, setTab] = useState<TabKey>(search.tab === "usage" ? "usage" : "records");
+  const [tab, setTab] = useSection("/calls", tabItems);
   return (
+    <SectionLayout id="calls" title="Call records" sections={tabItems} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<PhoneCall className="size-4.5" />}
@@ -91,20 +93,11 @@ export function CallsPage() {
         </Callout>
       ) : (
         <>
-          <div className="mb-4 flex justify-center">
-            <Segmented<TabKey>
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "records", label: <><PhoneCall className="size-3.5" /> Records</> },
-                { value: "usage", label: <><BarChart3 className="size-3.5" /> Usage reports</> },
-              ]}
-            />
-          </div>
-          {tab === "records" ? <Records canExport={can("cdr.export")} admin={can("system.write")} /> : <UsageReports />}
+                    {tab === "records" ? <Records canExport={can("cdr.export")} admin={can("system.write")} /> : <UsageReports />}
         </>
       )}
     </Page>
+    </SectionLayout>
   );
 }
 

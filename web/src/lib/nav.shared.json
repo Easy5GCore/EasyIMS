@@ -1,5 +1,5 @@
 {
-  "_comment": "The sidebar and GET /api/v1/ui/nav are both built from this file (web/src/components/layout/AppShell.tsx, internal/api/ui_nav.go); TestNavManifest and nav.test.ts fail on drift. The component groups are organised by componentNav.ts / ui_nav.go from the live component list.",
+  "_comment": "The sidebar and GET /api/v1/ui/nav are both built from this file (web/src/components/layout/AppShell.tsx, internal/api/ui_nav.go); TestNavManifest and nav.test.ts fail on drift. The component groups are organised by componentNav.ts / ui_nav.go from the live component list. An item with \"sections\" is a page whose sections are a second navbar (SectionLayout): the page reads its ids and labels from here (lib/sectionpages.ts) (EasyManager's tree keeps one entry per page: GET /ui/nav does not list them).",
   "sections": [
     {
       "id": "home",
@@ -29,7 +29,25 @@
           "label": "Alerts",
           "icon": "BellRing",
           "permission": "system.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "channels",
+            "items": [
+              {
+                "id": "channels",
+                "label": "Channels"
+              },
+              {
+                "id": "rules",
+                "label": "Rules"
+              },
+              {
+                "id": "history",
+                "label": "History"
+              }
+            ]
+          }
         },
         {
           "path": "/dashboards",
@@ -43,7 +61,21 @@
           "label": "Logs",
           "icon": "ScrollText",
           "permission": "logs.read",
-          "scope": "node"
+          "scope": "node",
+          "sections": {
+            "key": "tab",
+            "default": "live",
+            "items": [
+              {
+                "id": "live",
+                "label": "Live log"
+              },
+              {
+                "id": "shipping",
+                "label": "Shipping"
+              }
+            ]
+          }
         },
         {
           "path": "/trace",
@@ -57,14 +89,54 @@
           "label": "Call records",
           "icon": "PhoneCall",
           "permission": "cdr.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "records",
+            "items": [
+              {
+                "id": "records",
+                "label": "Records"
+              },
+              {
+                "id": "usage",
+                "label": "Usage reports"
+              }
+            ]
+          }
         },
         {
           "path": "/testphone",
           "label": "Test phone",
           "icon": "PhoneCall",
           "permission": "testphone.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "status",
+            "items": [
+              {
+                "id": "status",
+                "label": "Status"
+              },
+              {
+                "id": "call",
+                "label": "Call a phone"
+              },
+              {
+                "id": "services",
+                "label": "Supplementary services"
+              },
+              {
+                "id": "runs",
+                "label": "Runs"
+              },
+              {
+                "id": "settings",
+                "label": "Settings"
+              }
+            ]
+          }
         }
       ]
     },
@@ -77,7 +149,29 @@
           "label": "IMS setup",
           "icon": "Radio",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "identity",
+            "items": [
+              {
+                "id": "identity",
+                "label": "Network identity"
+              },
+              {
+                "id": "addresses",
+                "label": "Addresses"
+              },
+              {
+                "id": "core",
+                "label": "Packet core"
+              },
+              {
+                "id": "services",
+                "label": "Services"
+              }
+            ]
+          }
         },
         {
           "path": "/subscribers",
@@ -98,7 +192,29 @@
           "label": "Charging",
           "icon": "CircleDollarSign",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "settings",
+            "items": [
+              {
+                "id": "settings",
+                "label": "Settings"
+              },
+              {
+                "id": "status",
+                "label": "Status"
+              },
+              {
+                "id": "records",
+                "label": "Charged calls"
+              },
+              {
+                "id": "requirements",
+                "label": "Requirements"
+              }
+            ]
+          }
         }
       ]
     },
@@ -111,35 +227,213 @@
           "label": "MMTel services",
           "icon": "PhoneForwarded",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "section",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "services",
+                "label": "Services"
+              },
+              {
+                "id": "defaults",
+                "label": "New subscribers"
+              },
+              {
+                "id": "ut",
+                "label": "Ut (phone settings)"
+              },
+              {
+                "id": "conference",
+                "label": "Conferences"
+              },
+              {
+                "id": "voicemail",
+                "label": "Voicemail"
+              },
+              {
+                "id": "codes",
+                "label": "Dialled codes"
+              },
+              {
+                "id": "advanced",
+                "label": "Advanced"
+              }
+            ]
+          }
         },
         {
           "path": "/pstn",
           "label": "PSTN Breakout",
           "icon": "PhoneOutgoing",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "section",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "carriers",
+                "label": "Carriers"
+              },
+              {
+                "id": "routes",
+                "label": "Routes"
+              },
+              {
+                "id": "rules",
+                "label": "Rules"
+              },
+              {
+                "id": "pbx",
+                "label": "PBX"
+              },
+              {
+                "id": "numbers",
+                "label": "Numbers"
+              },
+              {
+                "id": "short-codes",
+                "label": "Short codes"
+              },
+              {
+                "id": "emergency",
+                "label": "Emergency"
+              },
+              {
+                "id": "gateway",
+                "label": "Gateway"
+              }
+            ]
+          }
         },
         {
           "path": "/wifi",
           "label": "Wi-Fi Calling",
           "icon": "Wifi",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "section",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "core",
+                "label": "Core and ePDG"
+              },
+              {
+                "id": "qos",
+                "label": "Call QoS"
+              },
+              {
+                "id": "check",
+                "label": "ePDG check"
+              },
+              {
+                "id": "checklist",
+                "label": "Setup checklist"
+              }
+            ]
+          }
         },
         {
           "path": "/sms",
           "label": "SMS",
           "icon": "MessageSquareText",
           "permission": "sms.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "section",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "messages",
+                "label": "Messages"
+              },
+              {
+                "id": "queue",
+                "label": "Queue"
+              },
+              {
+                "id": "registrations",
+                "label": "Registered phones"
+              },
+              {
+                "id": "send",
+                "label": "Send SMS"
+              },
+              {
+                "id": "sends",
+                "label": "Send history"
+              },
+              {
+                "id": "lists",
+                "label": "Recipient lists"
+              },
+              {
+                "id": "limits",
+                "label": "Send limits"
+              },
+              {
+                "id": "test",
+                "label": "Send a test SMS"
+              },
+              {
+                "id": "settings",
+                "label": "Settings"
+              }
+            ]
+          }
         },
         {
           "path": "/mms",
           "label": "MMS",
           "icon": "Images",
           "permission": "mms.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "section",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "messages",
+                "label": "Messages"
+              },
+              {
+                "id": "phones",
+                "label": "Phones"
+              },
+              {
+                "id": "test",
+                "label": "Send a test MMS"
+              },
+              {
+                "id": "settings",
+                "label": "Settings"
+              }
+            ]
+          }
         }
       ]
     },
@@ -152,14 +446,74 @@
           "label": "Network",
           "icon": "Network",
           "permission": "network.read",
-          "scope": "node"
+          "scope": "node",
+          "sections": {
+            "key": "tab",
+            "default": "interfaces",
+            "items": [
+              {
+                "id": "interfaces",
+                "label": "Interfaces"
+              },
+              {
+                "id": "bindings",
+                "label": "Service bindings"
+              },
+              {
+                "id": "routes",
+                "label": "Routes"
+              },
+              {
+                "id": "routing",
+                "label": "Dynamic routing"
+              },
+              {
+                "id": "dns",
+                "label": "DNS"
+              },
+              {
+                "id": "firewall",
+                "label": "Firewall"
+              },
+              {
+                "id": "history",
+                "label": "History"
+              }
+            ]
+          }
         },
         {
           "path": "/dns",
           "label": "DNS",
           "icon": "Globe",
           "permission": "config.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "servers",
+            "items": [
+              {
+                "id": "servers",
+                "label": "EasyDNS Servers"
+              },
+              {
+                "id": "records",
+                "label": "Records"
+              },
+              {
+                "id": "lookup",
+                "label": "Lookup"
+              },
+              {
+                "id": "handover",
+                "label": "Handover"
+              },
+              {
+                "id": "bind",
+                "label": "EasyIMS BIND (Local)"
+              }
+            ]
+          }
         },
         {
           "path": "/services",
@@ -180,14 +534,70 @@
           "label": "System",
           "icon": "Settings2",
           "permission": "system.read",
-          "scope": "node"
+          "scope": "node",
+          "sections": {
+            "key": "tab",
+            "default": "time",
+            "items": [
+              {
+                "id": "time",
+                "label": "Time"
+              },
+              {
+                "id": "host",
+                "label": "Host"
+              },
+              {
+                "id": "os",
+                "label": "Operating system"
+              },
+              {
+                "id": "tls",
+                "label": "Certificate"
+              },
+              {
+                "id": "diag",
+                "label": "Diagnostics"
+              },
+              {
+                "id": "backup",
+                "label": "Backup & restore"
+              }
+            ]
+          }
         },
         {
           "path": "/ha",
           "label": "High availability",
           "icon": "ServerCog",
           "permission": "ha.read",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "overview",
+            "items": [
+              {
+                "id": "overview",
+                "label": "Overview"
+              },
+              {
+                "id": "actions",
+                "label": "Actions"
+              },
+              {
+                "id": "pairing",
+                "label": "Pairing"
+              },
+              {
+                "id": "settings",
+                "label": "Settings"
+              },
+              {
+                "id": "history",
+                "label": "Events"
+              }
+            ]
+          }
         }
       ]
     },
@@ -200,7 +610,25 @@
           "label": "Users & access",
           "icon": "Users",
           "permission": "users.manage",
-          "scope": "pair"
+          "scope": "pair",
+          "sections": {
+            "key": "tab",
+            "default": "users",
+            "items": [
+              {
+                "id": "users",
+                "label": "Users"
+              },
+              {
+                "id": "roles",
+                "label": "Roles"
+              },
+              {
+                "id": "tokens",
+                "label": "API tokens"
+              }
+            ]
+          }
         },
         {
           "path": "/secrets",

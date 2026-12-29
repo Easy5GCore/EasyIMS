@@ -1,14 +1,16 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Link2, ServerCog, UserPlus } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import type { HAStatusLike } from "@/lib/ha";
 import { api, unwrap } from "@/lib/api";
-import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, unfinishedTakeOut, type HATab } from "@/lib/hapage";
+import { ACTION_TEXT, haTabs, maintenanceReason, unfinishedTakeOut, type HATab } from "@/lib/hapage";
 import type { AuditEntry, AuditGroup } from "@/lib/audithistory";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, Card, CardHeader, Confirm, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Button, Callout, Card, CardHeader, Confirm, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
@@ -143,14 +145,11 @@ function SingleNode({ onPair }: { onPair: (mode: "make" | "join") => void }) {
  */
 export function HAPage() {
   const can = useCan();
-  const search = useSearch({ strict: false }) as { tab?: HATab };
-  const navigate = useNavigate();
   const role = useHARole();
   const paired = role.data?.paired === true;
-  const tabs = haTabs(paired);
-  const tab: HATab = search.tab && tabs.includes(search.tab) ? search.tab : "overview";
+  const items = pageSections<HATab>("/ha").map((i) => ({ ...i, hidden: !haTabs(paired).includes(i.id) }));
+  const [tab, setTab] = useSection("/ha", items);
   const [pairMode, setPairMode] = useState<"make" | "join" | undefined>();
-  const setTab = (t: HATab) => void navigate({ to: "/ha", search: t === "overview" ? {} : { tab: t }, replace: true });
   const status = useHAStatus(paired ? 2_000 : 30_000);
   const events = useHAEvents("action", 30);
   const reason = maintenanceReason(events.data?.events ?? []);
@@ -158,6 +157,7 @@ export function HAPage() {
   const files = Object.fromEntries((coreQ.data?.nodes ?? []).map((n) => [n.node, n.files]));
   const s = status.data?.paired ? (status.data.status as unknown as HAStatusLike) : null;
   return (
+    <SectionLayout id="ha" title="High availability" sections={items} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<ServerCog className="size-4.5" />}
@@ -178,10 +178,7 @@ export function HAPage() {
         <Spinner />
       ) : (
         <>
-          <div className="mb-4 flex justify-center">
-            <Segmented value={tab} onChange={setTab} options={tabs.map((t) => ({ value: t, label: HA_TAB_LABELS[t] }))} />
-          </div>
-          {tab === "overview" &&
+                    {tab === "overview" &&
             (!paired ? (
               <SingleNode
                 onPair={(m) => {
@@ -203,5 +200,6 @@ export function HAPage() {
         </>
       )}
     </Page>
+    </SectionLayout>
   );
 }

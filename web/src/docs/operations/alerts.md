@@ -6,7 +6,7 @@ routes: [/alerts]
 tags: [alerts, notifications, email, smtp, webhook, slack, ntfy, telegram, monitoring, hold-down, repeat, resolved, severity, channel, rule, history, on-call]
 ---
 
-A failure nobody sees is a long outage. **Alerts** (Monitoring, **Alerts**) sends a message when something EasyIMS watches goes wrong, reminds you while it lasts, and tells you when it is fixed. It has three tabs: **Channels** (where messages go), **Rules** (what raises one and how) and **History** (what was sent).
+A failure nobody sees is a long outage. **Alerts** (Monitoring, **Alerts**) sends a message when something EasyIMS watches goes wrong, reminds you while it lasts, and tells you when it is fixed. It has three sections: **Channels** (where messages go), **Rules** (what raises one and how) and **History** (what was sent).
 
 ## Channels
 

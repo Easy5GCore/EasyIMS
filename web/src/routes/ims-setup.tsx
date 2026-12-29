@@ -1,3 +1,6 @@
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import { pageSections } from "@/lib/sectionpages";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -11,19 +14,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  FileDiff,
-  Network,
   Play,
   Plus,
   Radio,
   Save,
-  Server,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -89,14 +87,8 @@ type Site = Omit<
 type Metrics = Schemas["Metrics"];
 type AddressOption = Schemas["AddressOption"];
 
-const steps = [
-  { key: "identity", title: "Network identity", icon: Radio },
-  { key: "addresses", title: "Addresses", icon: Network },
-  { key: "core", title: "Packet core", icon: Server },
-  { key: "services", title: "Services", icon: ShieldCheck },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-] as const;
+type StepId = "identity" | "addresses" | "core" | "services";
+const stepItems = pageSections<StepId>("/ims");
 
 /** defaultMetrics mirrors DefaultMetrics on the server, for sites saved before monitoring existed. */
 const defaultMetrics: Metrics = {
@@ -180,7 +172,17 @@ export function IMSSetupPage() {
     queryFn: () => unwrap(api.GET("/ims/site")),
   });
   const [site, setSite] = useState<Site | null>(null);
-  const [step, setStep] = useState(0);
+  const [picked, selectSection] = useSection("/ims", stepItems);
+  // Review and Deploy (steps 5 and 6) are the Review & deploy button's: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<4 | 5>();
+  const step = apply ?? stepItems.findIndex((i) => i.id === picked);
+  const setStep = (n: number) => {
+    if (n === 4 || n === 5) setApply(n);
+    else {
+      setApply(undefined);
+      selectSection(stepItems[n].id);
+    }
+  };
   const [jobId, setJobId] = useState<number>();
 
   useEffect(() => {
@@ -244,6 +246,7 @@ export function IMSSetupPage() {
   const missing = data.prerequisites.filter((p) => !p.installed);
 
   return (
+    <SectionLayout id="ims" title="IMS Setup" sections={stepItems} current={apply ? ("" as StepId) : picked} onSelect={(id) => setStep(stepItems.findIndex((i) => i.id === id))}>
     <Page>
       <PageHeader
         icon={<Radio className="size-4.5" />}
@@ -267,27 +270,6 @@ export function IMSSetupPage() {
           </ul>
         </Callout>
       )}
-
-<div className="mb-4 flex justify-center">
-<Segmented<string>
-value={String(step)}
-onChange={(k) => setStep(Number(k))}
-options={steps.map((s, i) => {
-const Icon = s.icon;
-return {
-value: String(i),
-disabled: (i === 5 && !jobId) || deploy.isPending,
-label: (
-<>
-<span className={cn("grid size-4 place-items-center rounded-full border text-[10px]", step === i ? "border-accent text-accent" : "border-line-strong")}>{i + 1}</span>
-<Icon className="size-3.5" /> {s.title}
-</>
-),
-};
-})}
-/>
-</div>
-
 
         <div className="min-w-0">
           {step === 0 && (
@@ -380,6 +362,7 @@ label: (
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }
 

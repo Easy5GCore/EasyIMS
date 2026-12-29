@@ -1,25 +1,20 @@
 // MMTel settings (ADR-0029): the TAS, the supplementary services it
 // offers, what new subscribers start with, Ut for phones, conferences,
 // voicemail (ADR-0033) and the codes phones without Ut dial.
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sectionpages";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Asterisk,
   ExternalLink,
-  FileDiff,
-  Gauge,
-  ListChecks,
   PhoneForwarded,
   Play,
   Save,
-  Smartphone,
-  SlidersHorizontal,
   Undo2,
-  Users,
-  UsersRound,
-  Voicemail,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -42,7 +37,6 @@ import {
   Spinner,
   Switch,
   Textarea,
-  Segmented,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
@@ -53,19 +47,13 @@ type MMTel = Schemas["MMTel"];
 type MMTelState = Schemas["MMTelState"];
 type Site = Schemas["Site"];
 
-const sections = [
-  { key: "overview", title: "Overview", icon: Gauge },
-  { key: "services", title: "Services", icon: ListChecks },
-  { key: "defaults", title: "New subscribers", icon: Users },
-  { key: "ut", title: "Ut (phone settings)", icon: Smartphone },
-  { key: "conference", title: "Conferences", icon: UsersRound },
-  { key: "voicemail", title: "Voicemail", icon: Voicemail },
-  { key: "codes", title: "Dialled codes", icon: Asterisk },
-  { key: "advanced", title: "Advanced", icon: SlidersHorizontal },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-] as const;
-type SectionKey = (typeof sections)[number]["key"];
+type BaseKey = "overview" | "services" | "defaults" | "ut" | "conference" | "voicemail" | "codes" | "advanced";
+type SectionKey = BaseKey | "review" | "deploy";
+
+/** validateMMTelSearch: /mmtel?section=voicemail opens a section. */
+export function validateMMTelSearch(s: Record<string, unknown>): { section?: string } {
+  return typeof s.section === "string" ? { section: s.section } : {};
+}
 
 const strip = (m: MMTel): MMTel => {
   const { $schema: _s, ...rest } = m as MMTel & { $schema?: string };
@@ -88,7 +76,21 @@ export function MMTelPage() {
   });
   const [work, setWork] = useState<MMTel>();
   const [base, setBase] = useState<string>();
-  const [section, setSection] = useState<SectionKey>("overview");
+  const items: SectionItem<BaseKey>[] = pageSections<BaseKey>("/mmtel").map((s) => ({
+    ...s,
+    ...({}),
+  }));
+  const [picked, selectSection] = useSection("/mmtel", items);
+  // Review and Deploy are the Review & deploy button's steps: shown in place of the section until another is picked.
+  const [apply, setApply] = useState<"review" | "deploy">();
+  const section: SectionKey = apply ?? picked;
+  const setSection = (k: SectionKey) => {
+    if (k === "review" || k === "deploy") setApply(k);
+    else {
+      setApply(undefined);
+      selectSection(k);
+    }
+  };
   const [jobId, setJobId] = useState<number>();
   const [toReview, setToReview] = useState(false);
 
@@ -166,6 +168,7 @@ export function MMTelPage() {
     section !== "review" && section !== "deploy" && section !== "overview";
 
   return (
+    <SectionLayout id="mmtel" title="MMTel" sections={items} current={section as BaseKey} onSelect={setSection}>
     <Page>
       <PageHeader
         icon={<PhoneForwarded className="size-4.5" />}
@@ -198,27 +201,6 @@ export function MMTelPage() {
         </Callout>
       )}
 
-<div className="mb-4 flex justify-center">
-<Segmented<SectionKey>
-value={section}
-onChange={(k) => (k === "review" ? void review() : setSection(k))}
-options={sections.map((s) => {
-const Icon = s.icon;
-return {
-value: s.key,
-disabled:
-(s.key === "deploy" && !jobId) ||
-deploy.isPending ||
-(s.key === "review" && save.isPending),
-label: (
-<>
-<Icon className="size-3.5" /> {s.title}
-</>
-),
-};
-})}
-/>
-</div>
 
 
         <div className="min-w-0">
@@ -332,6 +314,7 @@ label: (
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }
 
