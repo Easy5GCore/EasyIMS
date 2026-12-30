@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
 )
 
 func voicemailSite() Site {

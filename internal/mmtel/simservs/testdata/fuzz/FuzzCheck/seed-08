@@ -1,3 +1,0 @@
-go test fuzz v1
-[]byte("<simservs xmlns=\"http://uri.etsi.org/ngn/params/xml/simservs/xcap\" xmlns:cp=\"urn:ietf:params:xml:ns:common-policy\" xmlns:ocp=\"urn:oma:xml:xdm:common-policy\"><outgoing-communication-barring active=\"true\"><cp:ruleset><cp:rule id=\"o\"><cp:conditions><ocp:other-identity/><international/></cp:conditions><cp:actions><allow>false</allow></cp:actions></cp:rule></cp:ruleset></outgoing-communication-barring></simservs>")
-bool(true)

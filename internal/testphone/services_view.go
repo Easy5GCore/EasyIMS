@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 	"github.com/paulmataruso/easyims/internal/ims"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 )
 
 // ServicesDoc is a subscriber's supplementary services as the Ut server holds

@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("<a xmlns:p=\"urn:p\" p:b=\"1\"><p:c/></a>")

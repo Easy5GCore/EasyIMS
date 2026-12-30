@@ -9,12 +9,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	mmadmin "github.com/Easy5GCore/EasyCore-MMTel/admin"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/coreimport"
 	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/jobs"
-	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
 )
 
 // CoreLinkState is the link to an EasyOpen5GS core as the Packet core page

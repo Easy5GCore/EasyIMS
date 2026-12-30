@@ -84,7 +84,10 @@ type Spec struct {
 
 // Job is a stored job with its steps.
 type Job struct {
-	ID        uint64  `json:"id"`
+	ID uint64 `json:"id"`
+	// Ref is the id of a node-local host job (a ULID) when the job runs as one, for example an MMTel Server upgrade;
+	// ID is then 0 and GET /jobs/{id} takes the Ref.
+	Ref       string  `json:"ref,omitempty"`
 	Kind      string  `json:"kind"`
 	Title     string  `json:"title"`
 	Status    string  `json:"status"`

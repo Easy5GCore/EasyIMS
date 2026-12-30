@@ -28,6 +28,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 
+	mmtel "github.com/Easy5GCore/EasyCore-MMTel/admin"
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/api"
 	"github.com/paulmataruso/easyims/internal/appconfig"
@@ -45,7 +46,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/listenfollow"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/logs"
-	mmtel "github.com/paulmataruso/easyims/internal/mmtel/admin"
+	"github.com/paulmataruso/easyims/internal/mmtelnode"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/owner"
@@ -392,7 +393,7 @@ func run(cfgPath string) error {
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
-		HA: ctl, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent),
+		HA: ctl, Releases: newReleases(cfg, agent), MMTelNode: newMMTelNode(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent),
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -694,6 +695,11 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 // jobs it queues.
 func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
 	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newMMTelNode is the MMTel Server component's API side; the agent starts the jobs it queues.
+func newMMTelNode(cfg appconfig.Config, agent *agentapi.Client) *mmtelnode.Manager {
+	return &mmtelnode.Manager{Env: relenv.MMTel(cfg), Kick: agent.DispatchHostjob}
 }
 
 // newDiag is the diagnostics' API side; the agent starts the jobs it queues. The API reads the

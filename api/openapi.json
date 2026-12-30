@@ -15461,6 +15461,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "ref": {
+            "type": "string"
+          },
           "result": {},
           "started_at": {
             "format": "date-time",
@@ -17312,6 +17315,103 @@
         ],
         "type": "object"
       },
+      "MMTelAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelAccepted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "Follow it on GET /jobs/{id}.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "MMTelBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "built_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "commit": {
+            "description": "The commit of the tag (40 hex).",
+            "type": "string"
+          },
+          "schema": {
+            "description": "The mmtel.yaml and store schema it reads.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "description": "The EasyCore-MMTel tag it was built from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "commit",
+          "schema",
+          "built_at"
+        ],
+        "type": "object"
+      },
+      "MMTelComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelComponent.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "installed": {
+            "$ref": "#/components/schemas/MMTelBuild",
+            "description": "The build in use (null before the installer has run here)."
+          },
+          "job": {
+            "$ref": "#/components/schemas/MMTelJobRef",
+            "description": "The newest MMTel Server job (finished or not); null when there has been none."
+          },
+          "pinned": {
+            "$ref": "#/components/schemas/MMTelPinned"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/MMTelBuild",
+            "description": "The build kept for a rollback."
+          },
+          "running": {
+            "$ref": "#/components/schemas/MMTelRunning",
+            "description": "What the installed binary reports with -version; null while the service is not active or the binary does not answer."
+          },
+          "service": {
+            "description": "The systemd ActiveState of easyims-mmtel.service.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installed",
+          "previous",
+          "pinned",
+          "running",
+          "service",
+          "job"
+        ],
+        "type": "object"
+      },
       "MMTelDefaults": {
         "additionalProperties": false,
         "properties": {
@@ -17347,6 +17447,104 @@
           "oip",
           "tip",
           "cw"
+        ],
+        "type": "object"
+      },
+      "MMTelJobRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Follow it on GET /jobs/{id}.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mmtel.upgrade",
+              "mmtel.rollback"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The job status values of GET /jobs/{id}.",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "rolled_back"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state"
+        ],
+        "type": "object"
+      },
+      "MMTelPinned": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "schema": {
+            "description": "The schema this EasyIMS renders; only tags of this schema are compatible.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "tag",
+          "commit",
+          "schema"
+        ],
+        "type": "object"
+      },
+      "MMTelRollbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelRollbackRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "MMTelRunning": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The tag, from easyims-mmtel -version.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "commit"
         ],
         "type": "object"
       },
@@ -17583,6 +17781,100 @@
           "ut_requests",
           "ut_denied",
           "decide_errors"
+        ],
+        "type": "object"
+      },
+      "MMTelTag": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "compatible": {
+            "description": "The tag's schema equals the pinned schema.",
+            "type": "boolean"
+          },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "commit",
+          "schema",
+          "compatible"
+        ],
+        "type": "object"
+      },
+      "MMTelTags": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelTags.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "tags": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/MMTelTag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repo",
+          "fetched_at",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "MMTelUpgradeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelUpgradeRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true.",
+            "type": "boolean"
+          },
+          "expected_commit": {
+            "description": "The commit the tag must name (40 lower-case hex); the job fails if the tag resolves to another.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "A tag of the repository, v\u003cmajor\u003e.\u003cminor\u003e.\u003cpatch\u003e.",
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "expected_commit",
+          "confirm"
         ],
         "type": "object"
       },
@@ -43527,16 +43819,18 @@
     },
     "/jobs/{id}": {
       "get": {
+        "description": "A job of the database (a number), or a node-local host job such as an MMTel Server upgrade (its 26-character job id, which is also the ref field of the answer; works on a standby). status is pending, running, succeeded, failed, rolled_back or partial in both cases.",
         "operationId": "getJob",
         "parameters": [
           {
+            "description": "A job number, or the id of a node-local host job (an MMTel Server upgrade)",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "A job number, or the id of a node-local host job (an MMTel Server upgrade)",
+              "pattern": "^([0-9]+|[0-9A-HJKMNP-TV-Z]{26})$",
+              "type": "string"
             }
           }
         ],
@@ -43566,7 +43860,8 @@
         "tags": [
           "jobs"
         ],
-        "x-permission": "jobs.read"
+        "x-permission": "jobs.read",
+        "x-standby": true
       }
     },
     "/jobs/{id}/events": {
@@ -43574,13 +43869,14 @@
         "operationId": "getJobEvents",
         "parameters": [
           {
+            "description": "A job number, or the id of a node-local host job",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "A job number, or the id of a node-local host job",
+              "pattern": "^([0-9]+|[0-9A-HJKMNP-TV-Z]{26})$",
+              "type": "string"
             }
           },
           {
@@ -43634,7 +43930,8 @@
         "tags": [
           "jobs"
         ],
-        "x-permission": "jobs.read"
+        "x-permission": "jobs.read",
+        "x-standby": true
       }
     },
     "/jobs/{id}/files": {
@@ -50668,6 +50965,186 @@
           "system"
         ],
         "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/mmtel": {
+      "get": {
+        "description": "The installed build and the one kept for a rollback (tag, commit, schema), what this EasyIMS pins (the repository, tag, commit and the schema it renders), what the binary reports with -version while the service is active, the unit's ActiveState and the newest MMTel Server job. Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getMMTelComponent",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelComponent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The MMTel Server component of this node",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/mmtel/rollback": {
+      "post": {
+        "description": "Makes the build kept before the current one current again (the two swap, so a second rollback goes forward) and restarts the service once. 409 mmtel.no_previous when there is no previous build, 409 mmtel.busy while a job runs, 422 when confirm is not true. The next EasyIMS upgrade installs its own pin again. Audited as mmtel.rollback. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "rollbackMMTel",
+        "parameters": [
+          {
+            "description": "A retried call with the same key returns the first job.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried call with the same key returns the first job.",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMTelRollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the MMTel server back to the previous build (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
+    "/system/mmtel/tags": {
+      "get": {
+        "description": "The v\u003cmajor\u003e.\u003cminor\u003e.\u003cpatch\u003e tags of the repository (git ls-remote; annotated tags give their commit), newest first. A tag is compatible when its minor version equals the schema this EasyIMS renders. 502 mmtel.repo_unreachable when the repository cannot be listed. Needs system.read.",
+        "operationId": "listMMTelTags",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelTags"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The release tags of the MMTel repository",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/mmtel/upgrade": {
+      "post": {
+        "description": "Runs install-mmtel.sh as a root job: the tag is fetched, checked against expected_commit, built, installed next to the current build (which stays as the rollback) and the service is restarted once, with a switch back when it does not stay up. Another schema than this EasyIMS renders is refused: 409 mmtel.schema. 409 mmtel.busy while an MMTel Server or release job runs. 422 when confirm is not true or ref or expected_commit is malformed. Follow the job on GET /jobs/{id}. Audited as mmtel.upgrade. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "upgradeMMTel",
+        "parameters": [
+          {
+            "description": "A retried call with the same key returns the first job.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried call with the same key returns the first job.",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMTelUpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Build and install a tag of the MMTel server (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
         "x-standby": true
       }
     },

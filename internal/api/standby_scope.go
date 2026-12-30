@@ -98,6 +98,10 @@ var standbyScopeOps = map[string]bool{
 	"startUpgrade":    true,
 	"getUpgrade":      true,
 	"rollbackUpgrade": true,
+	// The MMTel Server component (built from EasyCore-MMTel at a tag): read it, list the tags, upgrade it, roll it
+	// back, and follow its job (EasyManager upgrades the standby first).
+	"getMMTelComponent": true, "listMMTelTags": true, "upgradeMMTel": true, "rollbackMMTel": true,
+	"getJob": true, "getJobEvents": true,
 	// Diagnostics: the tools, a capture and the support bundle (the owner token
 	// troubleshoots a standby too).
 	"getDiag": true, "runDiagPing": true, "runDiagTraceroute": true, "runDiagDig": true, "runDiagPort": true,
@@ -198,6 +202,8 @@ func (s *Server) standbyScope() (http.Handler, map[string]bool) {
 		ns.registerOSNode()
 		ns.registerDiag()
 		ns.registerReleases()
+		ns.registerMMTelComponent()
+		ns.registerJobs()
 		ns.registerServices()
 		ns.registerLogs()
 		ns.registerHost()

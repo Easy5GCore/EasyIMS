@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
+	mmadmin "github.com/Easy5GCore/EasyCore-MMTel/admin"
 )
 
 const (

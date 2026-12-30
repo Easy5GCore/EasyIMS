@@ -22,8 +22,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/admin"
 	"github.com/paulmataruso/easyims/internal/backupfmt"
-	"github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 )
 

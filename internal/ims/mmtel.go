@@ -11,11 +11,11 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	mmadmin "github.com/Easy5GCore/EasyCore-MMTel/admin"
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
+	"github.com/Easy5GCore/EasyCore-MMTel/engine"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 	"github.com/paulmataruso/easyims/internal/configengine"
-	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
-	"github.com/paulmataruso/easyims/internal/mmtel/engine"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 	"github.com/paulmataruso/easyims/internal/network"
 )
 

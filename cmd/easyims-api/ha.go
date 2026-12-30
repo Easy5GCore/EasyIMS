@@ -69,7 +69,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyIMS: sa.provisioner, TLS: tlsStore, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent), Logs: standbyLogs(agent, log)})
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyIMS: sa.provisioner, TLS: tlsStore, Releases: newReleases(cfg, agent), MMTelNode: newMMTelNode(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent), Logs: standbyLogs(agent, log)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
 	"github.com/paulmataruso/easyims/internal/configengine"
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
 	"github.com/paulmataruso/easyims/internal/network"
 )
 

@@ -8,12 +8,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/admin"
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
-	"github.com/paulmataruso/easyims/internal/mmtel/admin"
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 )
 

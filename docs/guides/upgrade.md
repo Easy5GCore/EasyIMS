@@ -118,6 +118,19 @@ The root agent runs typed jobs from a closed list. The API queues them as files 
 
 `release.install` and `release.rollback` lock out every other job. They run in their own unit (`easyims-job-<id>`), so they outlive the restart of the API and the agent that they cause. If the host reboots in the middle, the agent settles the job when it starts again: it compares the installed version with the one asked for and marks the job `succeeded` or `failed` (interrupted). The installed version is read from the installed binaries, not from the running process.
 
+## The MMTel server alone
+
+The MMTel server (`easyims-mmtel`) is built from the public module EasyCore-MMTel at the tag this release pins (`packaging/mmtel/source.env`; `go.mod` requires the same tag), so a patch of it needs no EasyIMS release. Each node serves, to the owner token also on a standby:
+
+| Method and path | Does |
+|---|---|
+| `GET /system/mmtel` | The installed build and the previous one (tag, commit, schema), what the release pins, what the binary reports, the service state and the newest job. `system.read`. |
+| `GET /system/mmtel/tags` | The `vX.Y.Z` tags of the repository, newest first; `compatible` means the tag reads the schema this release renders. 502 `mmtel.repo_unreachable` when the repository cannot be listed. `system.read`. |
+| `POST /system/mmtel/upgrade` `{"ref","expected_commit","confirm":true}` | Builds and installs the tag as a root job (202 `job_id`). 409 `mmtel.schema` for another schema, 409 `mmtel.busy` while a job runs, 422 when `confirm` is not true or the commit is not 40 hex digits. The job fails when the tag names another commit. `system.power`. |
+| `POST /system/mmtel/rollback` `{"confirm":true}` | Switches back to the previous build (202 `job_id`; 409 `mmtel.no_previous`). `system.power`. |
+
+Follow the job on `GET /jobs/{id}` (and `/jobs/{id}/events`), which a standby serves for these jobs. The status values are the ones of every EasyIMS job: `pending`, `running`, `succeeded`, `failed`. The installer restarts the service only when the binary changed, switches back when the restart fails, and never goes below the pinned tag by itself. EasyManager upgrades the standby first and then the active node in place; no switchover is needed.
+
 ## Upgrading a pair
 
 An HA pair is upgraded standby first:

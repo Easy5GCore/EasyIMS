@@ -155,7 +155,7 @@ export function useJobEvents(id: number, live: boolean) {
         const page = await unwrap(
           api.GET("/jobs/{id}/events", {
             params: {
-              path: { id: forId },
+              path: { id: String(forId) },
               query: { after: s.last, limit: 2000 },
             },
           }),

@@ -173,6 +173,8 @@ var ownershipPolicy = map[string]opOwnership{
 	"deleteRelease":               {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
 	"startUpgrade":                {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
 	"rollbackUpgrade":             {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"upgradeMMTel":                {Exempt: "an operational action, not a configuration change: EasyManager upgrades the MMTel server build, standby first"},
+	"rollbackMMTel":               {Exempt: "an operational action, not a configuration change: EasyManager switches the MMTel server build back"},
 	"rebootHost":                  {Exempt: "power and service actions (operations, not configuration)"},                        // POST /system/reboot
 	"refreshBGPNeighbor":          {Area: owner.AreaNetwork},                                                                    // POST /network/routing/bgp/neighbors/{address}/refresh
 	"rekeyHAPairLink":             {Area: owner.AreaHA},                                                                         // POST /ha/rekey
