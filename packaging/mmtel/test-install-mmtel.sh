@@ -189,6 +189,20 @@ rm -rf "$H/lib/go"
 mkdir -p "$H/nowhere"
 run
 check "no cached Go and no route falls back, or fails with 6" [ "$rc" = 6 ]
+check "it says Go cannot be downloaded" contains "$out" "Go 1.27.5 cannot be downloaded"
+
+# 12. a Go download that matches its sha256 but does not unpack stops the install (7), never "unreachable"
+fresh h
+rm -rf "$H/lib/go"
+mkdir -p "$H/dl"
+echo "not a tar archive" >"$H/dl/go1.27.5.linux-amd64.tar.gz"
+sum=$(sha256sum "$H/dl/go1.27.5.linux-amd64.tar.gz" | cut -d' ' -f1)
+sed -i "s/^GO_SHA256=.*/GO_SHA256=$sum/" "$H/source.env"
+export MMTEL_GO_BASE=file://$H/dl
+run --tag v0.1.1 --commit "$c011"
+check "an archive that does not unpack exits 7" [ "$rc" = 7 ]
+check "it says the archive does not unpack" contains "$out" "does not unpack"
+check "no half-installed Go is left" [ ! -e "$H/lib/go/1.27.5" ]
 
 echo "$((n - fails))/$n passed"
 [ "$fails" = 0 ]

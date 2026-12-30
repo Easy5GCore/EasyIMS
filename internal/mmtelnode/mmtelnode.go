@@ -79,7 +79,7 @@ type Env struct {
 	BinLink string
 	// Product names the hostjob audit and units (easyims).
 	Product string
-	// Ctl is the product's ctl binary (the detached units; these kinds are not detached).
+	// Ctl is the product's ctl binary (the detached units run "hostjob run ID" with it).
 	Ctl string
 	// Exec runs the installer; nil runs it with os/exec. It calls onLine for every output line.
 	Exec func(ctx context.Context, argv []string, onLine func(string)) error
@@ -367,8 +367,11 @@ type Result struct {
 // Register adds the kinds to reg.
 func (e Env) Register(reg *hostjob.Registry) error {
 	for _, k := range []hostjob.Kind{
-		{Name: KindUpgrade, Validate: hostjob.Typed[UpgradeArgs](), Run: e.runUpgrade, Timeout: 30 * time.Minute, Lock: lock},
-		{Name: KindRollback, Validate: hostjob.Typed[RollbackArgs](), Run: e.runRollback, Timeout: 5 * time.Minute, Lock: lock},
+		// Detached: each runs in its own transient unit, like release.install. The agent's
+		// sandbox (RestrictSUIDSGID among others) answers openat2() with ENOSYS, and GNU
+		// tar then cannot unpack the Go toolchain; a job outside it builds like an install.
+		{Name: KindUpgrade, Validate: hostjob.Typed[UpgradeArgs](), Run: e.runUpgrade, Timeout: 30 * time.Minute, Lock: lock, Detach: true},
+		{Name: KindRollback, Validate: hostjob.Typed[RollbackArgs](), Run: e.runRollback, Timeout: 5 * time.Minute, Lock: lock, Detach: true},
 	} {
 		if err := reg.Register(k); err != nil {
 			return err
