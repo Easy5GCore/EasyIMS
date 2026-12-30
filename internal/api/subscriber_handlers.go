@@ -8,9 +8,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	mmadmin "github.com/Easy5GCore/EasyCore-MMTel/admin"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
-	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 )
 

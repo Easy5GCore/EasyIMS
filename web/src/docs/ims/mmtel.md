@@ -415,6 +415,19 @@ before anything is heard, check that it reaches the focus (`asterisk-conference`
 trace showing the INVITE to `sip:announce@…` and its 200 OK) and that its media flows (the call's
 rtpengine session on the Overview's Media card).
 
+### Where the MMTel server comes from
+
+`easyims-mmtel` is not part of the EasyIMS release binaries. It is built on each node from the public
+repository **EasyCore-MMTel** (github.com/Easy5GCore/EasyCore-MMTel) at the tag this EasyIMS release
+pins, and installed next to the build it replaces (the previous build is kept). The tag names the
+configuration it reads: `v0.N.x` reads schema `N`, a patch tag never changes it. A release also carries
+the same tag as a prebuilt copy, which the installer uses when the repository cannot be reached.
+
+EasyManager can upgrade the MMTel server alone to a newer tag of the same schema, or roll it back, one
+node at a time, standby first. The service restarts once in about a second and calls in progress are not
+touched, because the TAS asks the server at call setup. A tag of another schema arrives with an EasyIMS
+upgrade, which renders the matching configuration.
+
 ### Advanced
 
 | Option | Default | What it does |

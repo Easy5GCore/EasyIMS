@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 )
 
 // Steps of the services test (the register, hang-up and de-register steps are

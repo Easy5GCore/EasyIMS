@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
 	"github.com/paulmataruso/easyims/internal/agentapi"
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
 	"github.com/paulmataruso/easyims/internal/sms"
 )
 

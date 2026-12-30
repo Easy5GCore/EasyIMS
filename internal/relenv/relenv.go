@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/diagenv"
+	"github.com/paulmataruso/easyims/internal/mmtelnode"
 	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/relnode"
 
@@ -157,10 +158,22 @@ func Executor(cfg appconfig.Config) *hostjob.Executor {
 	if err := OSNode(cfg).Register(reg); err != nil {
 		panic(err) // a programming error: the kinds are static
 	}
+	if err := MMTel(cfg).Register(reg); err != nil {
+		panic(err)
+	}
 	if err := diag.Register(reg, diagenv.New(cfg, gid)); err != nil {
 		panic(err)
 	}
 	return env.Executor(reg, uids)
+}
+
+// MMTel returns the Env of the MMTel Server component (the installer, the builds, the jobs).
+func MMTel(cfg appconfig.Config) mmtelnode.Env {
+	state := cfg.StateDir
+	if state == "" {
+		state = "/var/lib/easyims"
+	}
+	return mmtelnode.Env{Product: Product, Ctl: Ctl, StateDir: state}
 }
 
 // Diag returns the diagnostics' Config (units, files, redactor); gid is the API user's group, who

@@ -3226,7 +3226,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A job with its steps */
+        /**
+         * A job with its steps
+         * @description A job of the database (a number), or a node-local host job such as an MMTel Server upgrade (its 26-character job id, which is also the ref field of the answer; works on a standby). status is pending, running, succeeded, failed, rolled_back or partial in both cases.
+         */
         get: operations["getJob"];
         put?: never;
         post?: never;
@@ -5608,6 +5611,86 @@ export interface paths {
         /** Change the hostname and/or timezone */
         put: operations["putHostSettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/mmtel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The MMTel Server component of this node
+         * @description The installed build and the one kept for a rollback (tag, commit, schema), what this EasyIMS pins (the repository, tag, commit and the schema it renders), what the binary reports with -version while the service is active, the unit's ActiveState and the newest MMTel Server job. Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getMMTelComponent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/mmtel/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the MMTel server back to the previous build (a job)
+         * @description Makes the build kept before the current one current again (the two swap, so a second rollback goes forward) and restarts the service once. 409 mmtel.no_previous when there is no previous build, 409 mmtel.busy while a job runs, 422 when confirm is not true. The next EasyIMS upgrade installs its own pin again. Audited as mmtel.rollback. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["rollbackMMTel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/mmtel/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The release tags of the MMTel repository
+         * @description The v<major>.<minor>.<patch> tags of the repository (git ls-remote; annotated tags give their commit), newest first. A tag is compatible when its minor version equals the schema this EasyIMS renders. 502 mmtel.repo_unreachable when the repository cannot be listed. Needs system.read.
+         */
+        get: operations["listMMTelTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/mmtel/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build and install a tag of the MMTel server (a job)
+         * @description Runs install-mmtel.sh as a root job: the tag is fetched, checked against expected_commit, built, installed next to the current build (which stays as the rollback) and the service is restarted once, with a switch back when it does not stay up. Another schema than this EasyIMS renders is refused: 409 mmtel.schema. 409 mmtel.busy while an MMTel Server or release job runs. 422 when confirm is not true or ref or expected_commit is malformed. Follow the job on GET /jobs/{id}. Audited as mmtel.upgrade. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["upgradeMMTel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12691,6 +12774,7 @@ export interface components {
             kind: string;
             /** Format: int64 */
             progress: number;
+            ref?: string;
             result?: unknown;
             /** Format: date-time */
             started_at?: string;
@@ -13451,6 +13535,48 @@ export interface components {
             ut: components["schemas"]["Ut"];
             voicemail: components["schemas"]["Voicemail"];
         };
+        MMTelAccepted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelAccepted.json
+             */
+            readonly $schema?: string;
+            /** @description Follow it on GET /jobs/{id}. */
+            job_id: string;
+        };
+        MMTelBuild: {
+            /** Format: date-time */
+            built_at: string;
+            /** @description The commit of the tag (40 hex). */
+            commit: string;
+            /**
+             * Format: int64
+             * @description The mmtel.yaml and store schema it reads.
+             */
+            schema: number;
+            /** @description The EasyCore-MMTel tag it was built from. */
+            tag: string;
+        };
+        MMTelComponent: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelComponent.json
+             */
+            readonly $schema?: string;
+            /** @description The build in use (null before the installer has run here). */
+            installed: components["schemas"]["MMTelBuild"];
+            /** @description The newest MMTel Server job (finished or not); null when there has been none. */
+            job: components["schemas"]["MMTelJobRef"];
+            pinned: components["schemas"]["MMTelPinned"];
+            /** @description The build kept for a rollback. */
+            previous: components["schemas"]["MMTelBuild"];
+            /** @description What the installed binary reports with -version; null while the service is not active or the binary does not answer. */
+            running: components["schemas"]["MMTelRunning"];
+            /** @description The systemd ActiveState of easyims-mmtel.service. */
+            service: string;
+        };
         MMTelDefaults: {
             /** @description Call waiting on (the phone enforces it) */
             cw: boolean;
@@ -13468,6 +13594,42 @@ export interface components {
             oir: "restricted" | "not-restricted";
             /** @description The answering party's number shown */
             tip: boolean;
+        };
+        MMTelJobRef: {
+            /** @description Follow it on GET /jobs/{id}. */
+            id: string;
+            /** @enum {string} */
+            kind: "mmtel.upgrade" | "mmtel.rollback";
+            /**
+             * @description The job status values of GET /jobs/{id}.
+             * @enum {string}
+             */
+            state: "pending" | "running" | "succeeded" | "failed" | "rolled_back";
+        };
+        MMTelPinned: {
+            commit: string;
+            repo: string;
+            /**
+             * Format: int64
+             * @description The schema this EasyIMS renders; only tags of this schema are compatible.
+             */
+            schema: number;
+            tag: string;
+        };
+        MMTelRollbackRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelRollbackRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true. */
+            confirm: boolean;
+        };
+        MMTelRunning: {
+            commit: string;
+            /** @description The tag, from easyims-mmtel -version. */
+            version: string;
         };
         MMTelServices: {
             /** @description Call forwarding: unconditional, busy, no reply, not reachable, not logged in */
@@ -13556,6 +13718,41 @@ export interface components {
             /** Format: double */
             ut_requests: number;
             voicemail?: components["schemas"]["VoicemailStatus"];
+        };
+        MMTelTag: {
+            commit: string;
+            /** @description The tag's schema equals the pinned schema. */
+            compatible: boolean;
+            /** Format: int64 */
+            schema: number;
+            tag: string;
+        };
+        MMTelTags: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelTags.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            fetched_at: string;
+            repo: string;
+            /** @description Newest first. */
+            tags: components["schemas"]["MMTelTag"][];
+        };
+        MMTelUpgradeRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelUpgradeRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true. */
+            confirm: boolean;
+            /** @description The commit the tag must name (40 lower-case hex); the job fails if the tag resolves to another. */
+            expected_commit: string;
+            /** @description A tag of the repository, v<major>.<minor>.<patch>. */
+            ref: string;
         };
         MWISub: {
             /** Format: date-time */
@@ -26300,7 +26497,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: number;
+                /** @description A job number, or the id of a node-local host job (an MMTel Server upgrade) */
+                id: string;
             };
             cookie?: never;
         };
@@ -26335,7 +26533,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: number;
+                /** @description A job number, or the id of a node-local host job */
+                id: string;
             };
             cookie?: never;
         };
@@ -31418,6 +31617,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMTelComponent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelComponent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rollbackMMTel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried call with the same key returns the first job. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMTelRollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelAccepted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMMTelTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelTags"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    upgradeMMTel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried call with the same key returns the first job. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMTelUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelAccepted"];
                 };
             };
             /** @description Error */

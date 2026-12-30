@@ -160,7 +160,7 @@ if [ "$OFFLINE" -eq 1 ]; then export EASY_OFFLINE=1; fi
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-chfgw bin/easyims-mm1 mmtel/easyims-mmtel packaging/mmtel/install-mmtel.sh packaging/mmtel/source.env packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 
@@ -304,10 +304,10 @@ fi
 # unit changes (a restart is harmless, but there is no reason for one).
 ha_fingerprint() { { cat /usr/bin/easyims-agent /etc/systemd/system/easyims-ha.service 2>/dev/null || true; } | sha256sum | cut -d' ' -f1; }
 HA_BEFORE=$(ha_fingerprint)
-# The helper services EasyIMS renders (MMTel, the charging gateway, MM1) run its own binaries. An upgrade that replaces
+# The helper services EasyIMS renders (the charging gateway, MM1) run its own binaries. An upgrade that replaces
 # one restarts it where it runs, so it does not keep the old code (and the host's "outdated libraries" alert).
 # On the standby of a pair they do not run; a pair upgrade upgrades the node that serves after the switchover.
-HELPERS="easyims-mmtel easyims-chfgw easyims-mm1"
+HELPERS="easyims-chfgw easyims-mm1"
 helper_sum() { { sha256sum "/usr/bin/$1" 2>/dev/null || true; } | cut -d' ' -f1; }
 declare -A HELPER_BEFORE=()
 for h in $HELPERS; do HELPER_BEFORE[$h]=$(helper_sum "$h"); done
@@ -336,7 +336,7 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # sqlite3: full backups copy the SMSC's, Asterisk's and Grafana's SQLite
 # databases with its online backup, consistent while they run.
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
-HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny bind9-dnsutils ca-certificates curl tcpdump sqlite3 wireguard-tools)
+HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny bind9-dnsutils ca-certificates curl git tcpdump sqlite3 wireguard-tools)
 IMS_PKGS=(
 	kamailio kamailio-ims-modules kamailio-mysql-modules kamailio-tls-modules
 	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules
@@ -453,8 +453,17 @@ step "Installing EasyIMS $(cat "$HERE/VERSION" 2>/dev/null || true)"
 getent group easyims >/dev/null || run groupadd --system easyims
 getent passwd easyims >/dev/null ||
 	run useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
-run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-mmtel "$HERE"/bin/easyims-chfgw "$HERE"/bin/easyims-mm1 /usr/bin/
+run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-chfgw "$HERE"/bin/easyims-mm1 /usr/bin/
 run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
+# The MMTel server (easyims-mmtel) is built from EasyCore-MMTel at the pinned tag (ADR-0047). The installer, the pin
+# and the bundled build stay here, where EasyManager's upgrade of the component runs the installer from. The build
+# is not redone for an unchanged pin, and a newer patch tag of the same schema is kept; a restart happens only when
+# the binary changes and the service runs. With no route to the repository the bundled build is installed.
+step "Installing the MMTel server"
+run install -d -m 0755 /usr/lib/easyims/mmtel-installer
+run install -m 0755 "$HERE"/packaging/mmtel/install-mmtel.sh "$HERE"/mmtel/easyims-mmtel /usr/lib/easyims/mmtel-installer/
+run install -m 0644 "$HERE"/packaging/mmtel/source.env /usr/lib/easyims/mmtel-installer/
+run /usr/lib/easyims/mmtel-installer/install-mmtel.sh
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
 # The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.

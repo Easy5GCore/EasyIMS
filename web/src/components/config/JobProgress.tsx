@@ -51,7 +51,7 @@ export function useJob(id?: number) {
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['job', id],
-    queryFn: () => unwrap(api.GET('/jobs/{id}', { params: { path: { id: id! } } })),
+    queryFn: () => unwrap(api.GET('/jobs/{id}', { params: { path: { id: String(id!) } } })),
     enabled: !!id,
     refetchInterval: (query) => (query.state.data?.finished_at ? false : 2000),
   })

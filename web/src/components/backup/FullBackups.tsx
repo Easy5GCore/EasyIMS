@@ -132,7 +132,7 @@ function MakeBackup() {
   const job = useQuery({
     queryKey: ["job", jobId],
     queryFn: () =>
-      unwrap(api.GET("/jobs/{id}", { params: { path: { id: jobId! } } })),
+      unwrap(api.GET("/jobs/{id}", { params: { path: { id: String(jobId!) } } })),
     enabled: !!jobId,
     refetchInterval: (q) => (q.state.data?.finished_at ? false : 1500),
   });

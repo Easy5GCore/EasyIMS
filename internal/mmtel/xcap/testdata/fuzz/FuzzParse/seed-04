@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("<!DOCTYPE a [<!ENTITY x \"y\">]><a>&x;</a>")

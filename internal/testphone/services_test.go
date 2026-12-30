@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 	"github.com/paulmataruso/easyims/internal/ims"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
 )
 
 // --- evidence ------------------------------------------------------------

@@ -127,7 +127,7 @@ make dist
 `make dist` runs `make build` first, which:
 
 1. builds the web GUI (`npm ci && npm run build` in `web/`);
-2. builds the Go binaries `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`,
+2. builds the Go binaries `easyims-api`, `easyims-agent`, `easyimsctl`,
    `easyims-chfgw` and `easyims-mm1` as static binaries (`CGO_ENABLED=0`);
 3. builds the SMSC: the vendored VectorCore SMSC source in `packaging/vectorcore-smsc/upstream/` with
    EasyIMS's patches applied (`packaging/vectorcore-smsc/patches/`), as one static binary;
@@ -141,7 +141,8 @@ It then packs `dist/easyims-<VERSION>-linux-amd64.tar.gz` and prints its path. `
 |---|---|
 | `install.sh` | The installer |
 | `VERSION` | The version string |
-| `bin/` | `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw`, `easyims-mm1`, `vectorcore-smsc`, `vectorcore-mmsc` |
+| `bin/` | `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-chfgw`, `easyims-mm1`, `vectorcore-smsc`, `vectorcore-mmsc` |
+| `mmtel/` | `easyims-mmtel` built from EasyCore-MMTel at the pinned tag: the installer's offline fallback |
 | `kamailio/` | The Kamailio module build script, EasyIMS's Kamailio patches, the vendored upstream P-CSCF module sources, and two helper scripts |
 | `packaging/` | systemd units, the default `easyims.yaml`, the database bootstrap SQL, the pyHSS installer and patches, and the FRR, coredump, SMSC, MMSC and monitoring installers |
 
@@ -299,7 +300,8 @@ its own login. The installer refuses to finish if any of them listens beyond loo
 
 | What | Where |
 |---|---|
-| `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw` | `/usr/bin/` |
+| `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-chfgw` | `/usr/bin/` |
+| `easyims-mmtel` | Built on the host from EasyCore-MMTel at the pinned tag (`/usr/lib/easyims/mmtel-installer/`); `/usr/bin/easyims-mmtel` links to the current build under `/usr/lib/easyims/mmtel/`, the previous one stays for a rollback |
 | `easyims-api.service` | The API and web GUI, as the unprivileged `easyims` user, with strict systemd sandboxing |
 | `easyims-agent.service` | The privileged agent: writes allow-listed files and controls the IMS units, over a Unix socket that checks the caller's credentials |
 | `easyims-net-guard.service` | At boot, reverts a network change that wasn't confirmed before a restart |

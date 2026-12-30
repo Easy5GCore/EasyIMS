@@ -1,3 +1,0 @@
-go test fuzz v1
-string("/XCAP.3gpp.org/simservs.ngn.etsi.org/users/tel%3A%2B15551230001/simservs.xml/~~/simservs/communication-diversion/cp:ruleset/cp:rule%5B@id=%22x%22%5D")
-string("xmlns(cp=urn:ietf:params:xml:ns:common-policy)")

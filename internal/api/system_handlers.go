@@ -7,15 +7,19 @@ import (
 	"github.com/paulmataruso/easyims/internal/live"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/mmtelnode"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
@@ -205,6 +209,26 @@ func (s *Server) registerServices() {
 		})
 }
 
+// jobRefPath is a job id: a number, or a host job's id.
+type jobRefPath struct {
+	ID string `path:"id" pattern:"^([0-9]+|[0-9A-HJKMNP-TV-Z]{26})$" doc:"A job number, or the id of a node-local host job (an MMTel Server upgrade)"`
+}
+
+// hostJob reads a node-local host job of this node.
+func (s *Server) hostJob(id string) (*hostjob.Job, error) {
+	if s.d.MMTelNode == nil {
+		return nil, huma.Error404NotFound("job not found")
+	}
+	hj, err := s.d.MMTelNode.Job(id)
+	if errors.Is(err, hostjob.ErrNotFound) || (err == nil && !mmtelnode.IsKind(hj.Request.Kind)) {
+		return nil, huma.Error404NotFound("job not found")
+	}
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return hj, nil
+}
+
 func (s *Server) registerJobs() {
 	tags := []string{"jobs"}
 	type listInput struct {
@@ -222,12 +246,26 @@ func (s *Server) registerJobs() {
 			}
 			return &struct{ Body []jobs.Job }{Body: js}, nil
 		})
-	huma.Register(s.api, huma.Operation{OperationID: "getJob", Method: http.MethodGet, Path: "/jobs/{id}", Summary: "A job with its steps", Tags: tags},
-		func(ctx context.Context, in *idPath) (*struct{ Body *jobs.Job }, error) {
+	huma.Register(s.api, huma.Operation{OperationID: "getJob", Method: http.MethodGet, Path: "/jobs/{id}", Tags: tags,
+		Summary: "A job with its steps",
+		Description: "A job of the database (a number), or a node-local host job such as an MMTel Server upgrade (its 26-character job id, which is also the ref field of the answer; works on a standby). " +
+			"status is pending, running, succeeded, failed, rolled_back or partial in both cases."},
+		func(ctx context.Context, in *jobRefPath) (*struct{ Body *jobs.Job }, error) {
 			if _, err := require(ctx, auth.PermJobsRead); err != nil {
 				return nil, err
 			}
-			j, err := s.d.Jobs.Get(ctx, in.ID)
+			if hostjob.ValidID(in.ID) {
+				hj, err := s.hostJob(in.ID)
+				if err != nil {
+					return nil, err
+				}
+				return &struct{ Body *jobs.Job }{Body: hostJobView(hj)}, nil
+			}
+			id, err := strconv.ParseUint(in.ID, 10, 64)
+			if err != nil || s.d.Jobs == nil {
+				return nil, huma.Error404NotFound("job not found")
+			}
+			j, err := s.d.Jobs.Get(ctx, id)
 			if errors.Is(err, jobs.ErrNotFound) {
 				return nil, huma.Error404NotFound("job not found")
 			}
@@ -238,7 +276,7 @@ func (s *Server) registerJobs() {
 		})
 
 	type eventsInput struct {
-		ID    uint64 `path:"id"`
+		ID    string `path:"id" pattern:"^([0-9]+|[0-9A-HJKMNP-TV-Z]{26})$" doc:"A job number, or the id of a node-local host job"`
 		After uint64 `query:"after" doc:"Return events with IDs above this one"`
 		Limit int    `query:"limit" default:"1000" minimum:"1" maximum:"5000"`
 	}
@@ -248,7 +286,18 @@ func (s *Server) registerJobs() {
 			if _, err := require(ctx, auth.PermJobsRead); err != nil {
 				return nil, err
 			}
-			page, err := s.d.Jobs.Events(ctx, in.ID, in.After, in.Limit)
+			if hostjob.ValidID(in.ID) {
+				hj, err := s.hostJob(in.ID)
+				if err != nil {
+					return nil, err
+				}
+				return &struct{ Body *jobs.EventPage }{Body: hostJobEvents(hj, in.After, in.Limit)}, nil
+			}
+			id, perr := strconv.ParseUint(in.ID, 10, 64)
+			if perr != nil || s.d.Jobs == nil {
+				return nil, huma.Error404NotFound("job not found")
+			}
+			page, err := s.d.Jobs.Events(ctx, id, in.After, in.Limit)
 			if err != nil {
 				return nil, s.internal(err)
 			}

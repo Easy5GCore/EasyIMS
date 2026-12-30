@@ -25,6 +25,7 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-MMTel/admin"
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
@@ -40,7 +41,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logs"
-	"github.com/paulmataruso/easyims/internal/mmtel/admin"
+	"github.com/paulmataruso/easyims/internal/mmtelnode"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/owner"
@@ -114,6 +115,8 @@ type Deps struct {
 	// uses the default paths; a single node has none and answers paired=false).
 	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
 	Releases *relnode.Manager
+	// MMTelNode is the MMTel Server component of this node (build, upgrade, rollback); nil: /system/mmtel answers 503.
+	MMTelNode *mmtelnode.Manager
 	// OSNode is the node's OS settings beyond the host and time pages: swap,
 	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
 	// answer 503).
@@ -376,6 +379,7 @@ func (s *Server) handler() http.Handler {
 		s.registerOSUpdates()
 		s.registerReboot()
 		s.registerReleases()
+		s.registerMMTelComponent()
 		s.registerOSNode()
 		s.registerDiag()
 		s.registerSecrets()

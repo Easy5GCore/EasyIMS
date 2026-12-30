@@ -1,3 +1,0 @@
-go test fuzz v1
-string("/a/users/u/d/~~/%2F%2F")
-string("")

@@ -4,7 +4,14 @@ VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(VERSION) -X github.com/paulmataruso/easyims/internal/version.Commit=$(COMMIT)
 GOFLAGS := -trimpath
-BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel easyims-chfgw easyims-mm1
+BINS    := easyims-api easyims-agent easyimsctl easyims-chfgw easyims-mm1
+
+# The MMTel server is built from the module EasyCore-MMTel at the pinned tag (ADR-0047), on the node by
+# packaging/mmtel/install-mmtel.sh. A release also bundles the same tag, built from the module cache, as the build
+# the installer falls back to when the repository or go.dev cannot be reached.
+MMTEL_TAG := $(shell sed -n 's/^SOURCE_TAG=//p' packaging/mmtel/source.env)
+MMTEL_REF := $(shell sed -n 's/^SOURCE_REF=//p' packaging/mmtel/source.env)
+MMTEL_LDFLAGS := -s -w -X main.version=$(MMTEL_TAG) -X main.commit=$(MMTEL_REF)
 
 # Release trust (make dist). RELEASE_SIGNING_KEY_FILE (a file) or RELEASE_SIGNING_KEY
 # (the key's text, for CI) signs release.json into release.sig; neither is ever
@@ -17,7 +24,7 @@ KAMAILIO_PREBUILT ?= dist/kamailio-prebuilt
 PYHSS_OFFLINE ?= dist/pyhss-offline
 MIN_UPGRADE_FROM ?=
 
-.PHONY: all build web go smsc smsc-test mmsc mmsc-test vet lint clean dist release-keygen kamailio-prebuilt pyhss-offline openapi
+.PHONY: all build web go mmtel-bundled smsc smsc-test mmsc mmsc-test vet lint clean dist release-keygen kamailio-prebuilt pyhss-offline openapi
 
 all: build
 
@@ -29,6 +36,14 @@ go:
 
 web:
 	@if [ -f web/package.json ]; then cd web && npm ci && npm run build; fi
+
+# bin/easyims-mmtel: the module at the pinned tag, with the ldflags install-mmtel.sh uses. The tag is the go.mod
+# version (a test keeps it the same as source.env).
+mmtel-bundled:
+	@mkdir -p bin
+	@test "$$(go list -m -f '{{.Version}}' github.com/Easy5GCore/EasyCore-MMTel)" = "$(MMTEL_TAG)" || { echo "go.mod and packaging/mmtel/source.env pin different EasyCore-MMTel tags"; exit 1; }
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(MMTEL_LDFLAGS)' -o bin/easyims-mmtel github.com/Easy5GCore/EasyCore-MMTel/cmd/easyims-mmtel
+	@test "$$(bin/easyims-mmtel -version)" = "easyims-mmtel $(MMTEL_TAG) $(MMTEL_REF) schema $$(echo $(MMTEL_TAG) | cut -d. -f2)" || { echo "the bundled build does not report the pinned tag"; exit 1; }
 
 # The built-in SMSC: VectorCore SMSC with EasyIMS's patches (ADR-0027).
 smsc:
@@ -53,10 +68,10 @@ lint: vet
 # dist builds the release tarball: extract it on the target and run
 # sudo ./install.sh.
 DIST := dist/easyims-$(VERSION)-linux-amd64
-dist: build
+dist: build mmtel-bundled
 	rm -rf $(DIST) $(DIST).tar.gz
 	mkdir -p $(DIST)/bin $(DIST)/packaging
-	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/vectorcore-mmsc bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 $(DIST)/bin/
+	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/vectorcore-mmsc bin/easyims-chfgw bin/easyims-mm1 $(DIST)/bin/
 	cp -r packaging/systemd packaging/etc packaging/sql packaging/pyhss $(DIST)/packaging/
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
@@ -67,6 +82,10 @@ dist: build
 	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
 	cp packaging/vectorcore-mmsc/install-mmsc.sh $(DIST)/packaging/vectorcore-mmsc/
+	mkdir -p $(DIST)/mmtel $(DIST)/packaging/mmtel
+	install -m 0755 bin/easyims-mmtel $(DIST)/mmtel/easyims-mmtel
+	install -m 0755 packaging/mmtel/install-mmtel.sh $(DIST)/packaging/mmtel/
+	install -m 0644 packaging/mmtel/source.env $(DIST)/packaging/mmtel/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
 	@if [ "$(OFFLINE)" = 1 ]; then \

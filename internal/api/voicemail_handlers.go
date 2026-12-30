@@ -13,13 +13,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/vm"
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
-	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
-	"github.com/paulmataruso/easyims/internal/mmtel/vm"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 )
 

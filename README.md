@@ -259,10 +259,10 @@ and its licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 | Path | Contents |
 |---|---|
-| `cmd/` | Entry points: the API server (`easyims-api`), the privileged agent (`easyims-agent`), the MMTel service (`easyims-mmtel`), the Ro→Nchf gateway (`easyims-chfgw`) and the `easyimsctl` CLI |
-| `internal/` | Go packages: IMS config rendering (`ims/` and its templates), subscribers/HSS, MMTel TAS, SMS, charging gateway, network, observability, API |
+| `cmd/` | Entry points: the API server (`easyims-api`), the privileged agent (`easyims-agent`), the Ro→Nchf gateway (`easyims-chfgw`) and the `easyimsctl` CLI |
+| `internal/` | Go packages: IMS config rendering (`ims/` and its templates), subscribers/HSS, the MMTel TAS rules, SMS, charging gateway, network, observability, API |
 | `web/` | The React GUI and the built-in documentation (`web/src/docs`) |
-| `packaging/` | The installer and how each component is built, patched and installed |
+| `packaging/` | The installer and how each component is built, patched and installed. The MMTel server is not here: `packaging/mmtel/` pins its source, the public repository [EasyCore-MMTel](https://github.com/Easy5GCore/EasyCore-MMTel), and builds it on the host |
 | `api/openapi.json` | The REST API description (also served at `/api/v1/openapi.json`, with a browser in the GUI) |
 | `docs/` | Deployment guides (`docs/guides`) and images |
 

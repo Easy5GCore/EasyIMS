@@ -1,3 +1,0 @@
-go test fuzz v1
-string("/a/users/%zz/d/~~/x")
-string("xmlns(")
