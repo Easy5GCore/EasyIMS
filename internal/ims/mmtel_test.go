@@ -212,3 +212,43 @@ func TestMMTelBindings(t *testing.T) {
 		t.Errorf("the P-CSCF address should mean inherit, got %q", ns.MMTel.Ut.IP)
 	}
 }
+
+// The Ut condition options default to off and UTC, and then leave
+// mmtel.yaml as it was (the golden render tests); set, the daemon gets them.
+func TestMMTelUnsupportedConditionOptions(t *testing.T) {
+	s := mmtelSite()
+	if sv := s.MMTel.Services; sv.TimeZone != "UTC" || sv.UnknownBarringMatch || s.MMTel.Ut.StoreUnsupported {
+		t.Fatalf("defaults: %+v %v", sv, s.MMTel.Ut.StoreUnsupported)
+	}
+	y := renderMap(t, s)[mmtelConfig].Content
+	for _, k := range []string{"time_zone", "unknown_barring_match", "store_unsupported"} {
+		if strings.Contains(y, k) {
+			t.Errorf("the default render has %s", k)
+		}
+	}
+	s.MMTel.Services.TimeZone = "Europe/Berlin"
+	s.MMTel.Services.UnknownBarringMatch = true
+	s.MMTel.Ut.StoreUnsupported = true
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	y = renderMap(t, s)[mmtelConfig].Content
+	cfg, err := daemon.Parse([]byte(placeholderRe.ReplaceAllString(y, "x")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Engine.TimeZone != "Europe/Berlin" || !cfg.Engine.UnknownBarringMatch || !cfg.Ut.StoreUnsupported {
+		t.Errorf("daemon config: %+v %+v", cfg.Engine, cfg.Ut)
+	}
+	if !MMTelSettings(s).StoreUnsupported {
+		t.Error("the GUI's rules do not follow the site option")
+	}
+	s.MMTel.Services.TimeZone = "Mars/Olympus"
+	found := false
+	for _, p := range s.Problems() {
+		found = found || strings.Contains(p, "time zone")
+	}
+	if !found {
+		t.Error("a bad time zone is not a problem")
+	}
+}

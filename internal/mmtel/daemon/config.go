@@ -97,6 +97,10 @@ type Ut struct {
 	HSSKey string `yaml:"hss_provisioning_key"`
 	// RateLimit is requests per minute per source address (0: 120).
 	RateLimit int `yaml:"rate_limit"`
+	// StoreUnsupported keeps rules with conditions the engine cannot
+	// evaluate (sphere, presence-status, external lists) instead of
+	// refusing them with 409 constraint-failure.
+	StoreUnsupported bool `yaml:"store_unsupported,omitempty"`
 }
 
 // Engine mirrors engine.Config in the file.
@@ -125,6 +129,12 @@ type Engine struct {
 	FeatureCodes map[string]string `yaml:"feature_codes,omitempty"`
 	// FeatureAnswer ends the call of a change code (603 by default).
 	FeatureAnswer int `yaml:"feature_answer,omitempty"`
+	// TimeZone is the site's time zone (an IANA name) for validity
+	// conditions whose times carry no zone; empty is UTC.
+	TimeZone string `yaml:"time_zone,omitempty"`
+	// UnknownBarringMatch makes a barring rule with a condition the engine
+	// cannot evaluate count as matching; off, such a rule is skipped.
+	UnknownBarringMatch bool `yaml:"unknown_barring_match,omitempty"`
 }
 
 // Announce: a change code's call is answered by the conference focus,
@@ -349,6 +359,9 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	if _, err := simservs.LoadLocation(c.Engine.TimeZone); err != nil {
+		bad("engine: time_zone %q is not a time zone name (for example Europe/Berlin or UTC)", c.Engine.TimeZone)
+	}
 	if c.Engine.MaxDiversions < 1 || c.Engine.MaxDiversions > 10 {
 		bad("engine: max_diversions must be 1–10")
 	}
@@ -453,7 +466,9 @@ func contains(list []string, v string) bool {
 // EngineConfig is the engine's view.
 func (c Config) EngineConfig() engine.Config {
 	e := c.Engine
+	loc, _ := simservs.LoadLocation(e.TimeZone)
 	return engine.Config{
+		Location: loc, UnknownBarringMatches: e.UnknownBarringMatch,
 		Domain: c.Domain, CountryCode: e.CountryCode, IntlPrefix: e.IntlPrefix, TrunkPrefix: e.TrunkPrefix,
 		MaxDiversions: e.MaxDiversions, UnregisteredIsUnreachable: e.UnregisteredIsUnreachable,
 		DefaultNoReplyTimer: e.DefaultNoReplyTimer, Notify181: e.Notify181, DiversionHeader: e.DiversionHeader,
@@ -483,5 +498,5 @@ func (c Config) ProvisionOf() simservs.Provision {
 
 // PolicyFor is the document policy for one subscriber.
 func (c Config) PolicyFor(own ...string) simservs.Policy {
-	return simservs.Policy{Own: own, Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly}
+	return simservs.Policy{Own: own, Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly, StoreUnsupported: c.Ut.StoreUnsupported}
 }

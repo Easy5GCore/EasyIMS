@@ -279,6 +279,7 @@ var operationAuth = map[string]opAuth{
 	"listTimezones":                {Permissions: []string{"system.read"}},
 	"listTokens":                   {},
 	"listTraceDialogs":             {Permissions: []string{"logs.read"}},
+	"listUnsupportedServiceRules":  {Permissions: []string{"subscribers.read"}},
 	"listUsers":                    {Permissions: []string{"users.manage"}},
 	"listVersions":                 {Permissions: []string{"config.read"}},
 	"login":                        {Public: true},

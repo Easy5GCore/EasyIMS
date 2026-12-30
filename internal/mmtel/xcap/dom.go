@@ -48,16 +48,36 @@ type Comment string
 // ErrNotXML is returned for input that is not one well-formed element.
 var ErrNotXML = errors.New("not a well-formed XML element")
 
+// Limits on what Parse accepts. A phone's body is capped far lower at the
+// HTTP edge; these bound stored and uploaded documents and keep a
+// hostile one from exhausting the stack or memory.
+const (
+	// MaxDepth is the deepest element nesting (the simservs schema needs
+	// about 8).
+	MaxDepth = 64
+	// MaxBytes is the largest document or fragment.
+	MaxBytes = 1 << 20
+	// MaxNodes is the most elements, text runs and comments in one document.
+	MaxNodes = 50000
+)
+
+// ErrTooBig is wrapped in ErrNotXML errors for input over a limit.
+var ErrTooBig = errors.New("over the size or depth limit")
+
 // Parse reads one document (or fragment) whose single top-level node is an
 // element. ctx gives the namespace bindings in force where a fragment is
 // to be placed; prefixes the fragment uses without declaring them resolve
 // through it, which tolerates clients that rely on the document's
 // declarations.
 func Parse(data []byte, ctx map[string]string) (*Element, error) {
+	if len(data) > MaxBytes {
+		return nil, fmt.Errorf("%w: %w: more than %d bytes", ErrNotXML, ErrTooBig, MaxBytes)
+	}
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict = true
 	var root *Element
 	var stack []*Element
+	nodes := 0
 	scopes := []map[string]string{copyScope(ctx)}
 	for {
 		tok, err := d.RawToken()
@@ -67,8 +87,14 @@ func Parse(data []byte, ctx map[string]string) (*Element, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrNotXML, err)
 		}
+		if nodes++; nodes > MaxNodes {
+			return nil, fmt.Errorf("%w: %w: more than %d nodes", ErrNotXML, ErrTooBig, MaxNodes)
+		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if len(stack) >= MaxDepth {
+				return nil, fmt.Errorf("%w: %w: nested deeper than %d elements", ErrNotXML, ErrTooBig, MaxDepth)
+			}
 			if len(stack) == 0 && root != nil {
 				return nil, fmt.Errorf("%w: more than one top-level element", ErrNotXML)
 			}
@@ -571,4 +597,16 @@ func indent(e *Element, depth int) {
 	}
 	out = append(out, CharData("\n"+strings.Repeat("  ", depth)))
 	e.Children = out
+}
+
+// Depth is the nesting depth of the tree under e (1 for an element with
+// no element children).
+func Depth(e *Element) int {
+	deepest := 0
+	for _, c := range e.Elements() {
+		if d := Depth(c); d > deepest {
+			deepest = d
+		}
+	}
+	return deepest + 1
 }

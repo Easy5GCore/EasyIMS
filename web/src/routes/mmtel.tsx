@@ -738,6 +738,41 @@ function ServicesSection({
         </div>
       </Card>
       <Card>
+        <CardHeader
+          title="Rule conditions"
+          description="Phones can attach conditions to a forwarding or barring rule. Validity (date and time ranges) and lists of any number of callers are evaluated. Conditions that need presence, location or an external list are not."
+        />
+        <Row
+          label="Time zone"
+          hint="Reads the times of a rule's validity that carry no zone of their own (an IANA name such as Europe/Berlin; UTC by default)"
+        >
+          <Input
+            className="w-56"
+            list="mmtel-time-zones"
+            value={sv.time_zone}
+            onChange={(e) => set((x) => void (x.services.time_zone = e.target.value))}
+            placeholder="UTC"
+          />
+          <datalist id="mmtel-time-zones">
+            {["UTC", ...Intl.supportedValuesOf("timeZone")].map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
+        </Row>
+        <Row
+          label="Treat unknown barring conditions as a match"
+          hint="A barring rule saved before this network refused such conditions (sphere, presence status, external list) bars when this is on. Off, the rule is skipped and the call goes through. Forwarding rules with these conditions never forward either way."
+        >
+          <Switch
+            checked={sv.unknown_barring_match}
+            onCheckedChange={(v) =>
+              set((x) => void (x.services.unknown_barring_match = v))
+            }
+          />
+        </Row>
+      </Card>
+      <UnsupportedRulesCard />
+      <Card>
         <CardHeader title="Do Not Disturb" />
         <Row
           label="Response to callers"
@@ -760,6 +795,40 @@ function ServicesSection({
         </Row>
       </Card>
     </>
+  );
+}
+
+/** UnsupportedRulesCard lists the subscribers whose stored rules have a condition the TAS cannot evaluate. */
+function UnsupportedRulesCard() {
+  const q = useQuery({
+    queryKey: ["mmtel-unsupported"],
+    queryFn: () => unwrap(api.GET("/mmtel/services/unsupported")),
+    retry: false,
+  });
+  if (q.isLoading || q.error || !q.data || q.data.total === 0) return null;
+  return (
+    <Callout
+      tone="warn"
+      title={`${q.data.total} subscriber${q.data.total === 1 ? "" : "s"} with rules this network cannot evaluate`}
+    >
+      <p className="mb-2 text-xs">
+        These rules were saved with a condition the TAS does not evaluate. A forwarding rule never forwards. A barring rule lets the call
+        through unless "Treat unknown barring conditions as a match" is on. Open the subscriber's services to remove the condition.
+      </p>
+      <ul className="space-y-1 text-[12.5px]">
+        {q.data.items.map((it) => (
+          <li key={it.imsi}>
+            <Link to="/subscribers/$imsi" params={{ imsi: it.imsi }} className="text-accent underline">
+              {it.msisdn || it.imsi}
+            </Link>
+            {": "}
+            {it.rules
+              .map((r) => `${r.service} rule ${r.rule} (${r.conditions.join(", ")})`)
+              .join("; ")}
+          </li>
+        ))}
+      </ul>
+    </Callout>
   );
 }
 
@@ -986,6 +1055,15 @@ function UtSection({ m, set, state }: SectionProps & { state: MMTelState }) {
           <Switch
             checked={u.lenient}
             onCheckedChange={(v) => set((x) => void (x.ut.lenient = v))}
+          />
+        </Row>
+        <Row
+          label="Store conditions this network cannot evaluate"
+          hint="A phone that saves a rule with a sphere, presence-status or external-list condition gets 409 (condition not supported by this network). On, the rule is stored instead, but it never forwards and bars only while the barring option on the Services page is on."
+        >
+          <Switch
+            checked={u.store_unsupported}
+            onCheckedChange={(v) => set((x) => void (x.ut.store_unsupported = v))}
           />
         </Row>
         <Row

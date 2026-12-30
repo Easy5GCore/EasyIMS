@@ -266,13 +266,24 @@ func (s *Server) serveUt(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case ref.AUID == "xcap-caps" && ref.Global && ref.Doc == "index" && ref.Selector == "":
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+		case http.MethodOptions:
+			w.Header().Set("Allow", "GET, HEAD, OPTIONS")
+			w.WriteHeader(http.StatusOK)
+			return
+		default:
+			w.Header().Set("Allow", "GET, HEAD, OPTIONS")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		w.Header().Set("Content-Type", xcap.TypeCaps)
-		_, _ = w.Write(capsDocument)
+		w.Header().Set("ETag", quoteETag(capsETag))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(capsDocument)))
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(capsDocument)
+		}
 		return
 	case ref.AUID != simservs.AUID || ref.Global || (ref.Doc != simservs.DocName && ref.Doc != "simservs"):
 		http.NotFound(w, r)
@@ -308,6 +319,12 @@ func (s *Server) serveUt(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		s.utGet(w, r, ref, rec)
+	case http.MethodOptions:
+		// What this resource allows (RFC 7231 §4.3.7): the document is
+		// never deleted, but a node in it can be.
+		w.Header().Set("Allow", utAllow)
+		w.Header().Set("ETag", quoteETag(rec.ETag))
+		w.WriteHeader(http.StatusOK)
 	case http.MethodPut, http.MethodDelete:
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 		if err != nil || len(body) > maxBody {
@@ -316,10 +333,13 @@ func (s *Server) serveUt(w http.ResponseWriter, r *http.Request) {
 		}
 		s.utWrite(w, r, ref, rec, body, method+" "+src.String())
 	default:
-		w.Header().Set("Allow", "GET, HEAD, PUT, DELETE")
+		w.Header().Set("Allow", utAllow)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }
+
+// utAllow are the methods the Ut resources accept.
+const utAllow = "GET, HEAD, PUT, DELETE, OPTIONS"
 
 func orDash(s string) string {
 	if s == "" {
@@ -372,6 +392,7 @@ func (s *Server) utGet(w http.ResponseWriter, r *http.Request, ref xcap.Ref, rec
 	}
 	if inm := r.Header.Get("If-None-Match"); inm != "" && etagMatches(inm, rec.ETag) {
 		w.Header().Set("ETag", quoteETag(rec.ETag))
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -396,7 +417,9 @@ func (s *Server) utGet(w http.ResponseWriter, r *http.Request, ref xcap.Ref, rec
 	}
 	w.Header().Set("ETag", quoteETag(rec.ETag))
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Cache-Control", "no-cache")
+	// A phone must read the network's copy every time: a rule changed
+	// from the GUI or by a dialled code is not in any cache it holds.
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	if r.Method == http.MethodHead {
 		return
@@ -471,6 +494,11 @@ func (s *Server) utWrite(w http.ResponseWriter, r *http.Request, ref xcap.Ref, r
 			return
 		}
 		out := xcap.MarshalDocument(nd)
+		if len(out) > xcap.MaxBytes {
+			s.m.inc("easyims_mmtel_ut_rejected_total", "reason", "constraint-failure")
+			writeXCAPError(w, xcap.Conflict("constraint-failure", "the services document would be too large"))
+			return
+		}
 		if bytes.Equal(out, rec.Doc) {
 			w.Header().Set("ETag", quoteETag(rec.ETag))
 			w.WriteHeader(http.StatusOK)
@@ -533,6 +561,9 @@ func changedServices(a, b *xcap.Element) []string {
 	}
 	return out
 }
+
+// capsETag is the caps document's entity tag.
+var capsETag = store.ETag(capsDocument)
 
 var capsDocument = []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <xcap-caps xmlns="urn:ietf:params:xml:ns:xcap-caps">

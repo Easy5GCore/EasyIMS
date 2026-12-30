@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("<simservs xmlns=\"http://uri.etsi.org/ngn/params/xml/simservs/xcap\" xmlns:cp=\"urn:ietf:params:xml:ns:common-policy\" xmlns:ocp=\"urn:oma:xml:xdm:common-policy\"><communication-diversion active=\"true\"><cp:ruleset><cp:rule id=\"r\"><cp:conditions><busy/><rule-deactivated/></cp:conditions><cp:actions><forward-to><target>tel:+15551230009</target></forward-to></cp:actions></cp:rule></cp:ruleset></communication-diversion></simservs>")
+bool(true)

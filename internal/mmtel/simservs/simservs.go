@@ -69,14 +69,43 @@ type Conditions struct {
 	Diverted                                             bool // communication-diverted (ICB)
 	Deactivated                                          bool // rule-deactivated
 	Media                                                []string
+	// HasIdentity is set when the rule has a cp:identity condition; it
+	// holds when the other party is one of Identities or is covered by
+	// one of Many (a condition with neither never holds).
+	HasIdentity bool
 	// Identities are cp:identity/cp:one ids, matched against the
 	// other party.
 	Identities []string
-	// Unsupported names conditions EasyIMS cannot evaluate (validity,
-	// sphere, presence-status, external lists); a rule with one never
-	// matches, which is the safe reading.
+	// Many are cp:identity/cp:many entries: every identity of a domain
+	// (or of any domain) except the listed ones.
+	Many []IdentityMany
+	// Validity are the cp:validity time ranges (RFC 4745 §6.1): the
+	// condition holds while the time is inside one of them. Empty when
+	// the rule has no validity condition; HasValidity tells the two
+	// apart from a validity element with no usable range.
+	HasValidity bool
+	Validity    []TimeRange
+	// Unsupported names conditions EasyIMS cannot evaluate (sphere,
+	// presence-status, external lists, other-identity). New documents
+	// cannot carry them (Check refuses them unless the site stores
+	// unsupported conditions); a rule that does have one never matches
+	// as a forwarding rule, and as a barring rule only when the site
+	// treats unknown barring conditions as a match.
 	Unsupported []string
 }
+
+// IdentityMany is a cp:many element: the identities in Domain (and its
+// subdomains), or every identity when Domain is empty, except the
+// identities and domains listed.
+type IdentityMany struct {
+	Domain        string
+	ExceptIDs     []string
+	ExceptDomains []string
+}
+
+// TimeRange is one from/until pair of a cp:validity condition, as
+// written (xs:dateTime). An empty end is open.
+type TimeRange struct{ From, Until string }
 
 // Rule is one <cp:rule>.
 type Rule struct {
@@ -252,21 +281,65 @@ func readConditions(c *xcap.Element) Conditions {
 		case "media":
 			out.Media = append(out.Media, strings.ToLower(strings.TrimSpace(e.Text())))
 		case "cp:identity":
+			out.HasIdentity = true
 			for _, one := range e.Elements() {
-				if one.Space == NSCP && one.Local == "one" {
+				if one.Space != NSCP {
+					continue
+				}
+				switch one.Local {
+				case "one":
 					if id, ok := one.Attr("", "id"); ok {
 						out.Identities = append(out.Identities, id)
 					}
+				case "many":
+					m := IdentityMany{}
+					m.Domain, _ = one.Attr("", "domain")
+					for _, ex := range one.Elements() {
+						if ex.Space != NSCP || ex.Local != "except" {
+							continue
+						}
+						if id, ok := ex.Attr("", "id"); ok {
+							m.ExceptIDs = append(m.ExceptIDs, id)
+						}
+						if d, ok := ex.Attr("", "domain"); ok {
+							m.ExceptDomains = append(m.ExceptDomains, d)
+						}
+					}
+					out.Many = append(out.Many, m)
 				}
 			}
-			if len(out.Identities) == 0 {
-				out.Unsupported = append(out.Unsupported, "identity (many)")
+		case "cp:validity":
+			out.HasValidity = true
+			var cur *TimeRange
+			for _, ch := range e.Elements() {
+				if ch.Space != NSCP {
+					continue
+				}
+				switch ch.Local {
+				case "from":
+					out.Validity = append(out.Validity, TimeRange{From: strings.TrimSpace(ch.Text())})
+					cur = &out.Validity[len(out.Validity)-1]
+				case "until":
+					if cur == nil || cur.Until != "" {
+						out.Validity = append(out.Validity, TimeRange{})
+						cur = &out.Validity[len(out.Validity)-1]
+					}
+					cur.Until = strings.TrimSpace(ch.Text())
+				}
 			}
 		default:
-			out.Unsupported = append(out.Unsupported, e.Local)
+			out.Unsupported = append(out.Unsupported, unsupportedName(key, e.Local))
 		}
 	}
 	return out
+}
+
+// unsupportedName is how a condition is named in lists and messages.
+func unsupportedName(key, local string) string {
+	if strings.HasPrefix(key, "cp:") || strings.HasPrefix(key, "ocp:") {
+		return key
+	}
+	return local
 }
 
 // HasEvent reports whether a rule waits for a call event (busy, no answer,

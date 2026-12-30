@@ -54,6 +54,9 @@ func (s Selector) String() string {
 	return strings.Join(parts, "/")
 }
 
+// MaxSelector is the longest node selector accepted.
+const MaxSelector = 4096
+
 // ParseQuery reads the xmlns() bindings of an XCAP query component
 // (RFC 4825 §6.4), e.g. "xmlns(cp=urn:ietf:params:xml:ns:common-policy)".
 func ParseQuery(q string) (map[string]string, error) {
@@ -84,9 +87,15 @@ func ParseQuery(q string) (map[string]string, error) {
 // bindings for prefixes the client used without declaring them.
 func ParseSelector(sel string, ns map[string]string, defaultNS string, wellKnown map[string]string) (Selector, error) {
 	var out Selector
+	if len(sel) > MaxSelector {
+		return out, fmt.Errorf("the node selector is longer than %d bytes", MaxSelector)
+	}
 	parts, err := splitSteps(sel)
 	if err != nil {
 		return out, err
+	}
+	if len(parts) > MaxDepth {
+		return out, fmt.Errorf("the node selector has more than %d steps", MaxDepth)
 	}
 	if len(parts) == 0 {
 		return out, fmt.Errorf("empty node selector")

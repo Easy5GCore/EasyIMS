@@ -166,6 +166,14 @@ type Policy struct {
 	NumbersOnly bool
 	// MaxRules caps each ruleset; 0 means 32.
 	MaxRules int
+	// StoreUnsupported keeps rules whose conditions the engine cannot
+	// evaluate (sphere, presence-status, external lists) instead of
+	// refusing them with a constraint-failure.
+	StoreUnsupported bool
+	// Existing is the document a change is made to when Check is called
+	// without prev (operator edits): unsupported conditions it already
+	// holds are tolerated, so an edit elsewhere is not blocked by them.
+	Existing *xcap.Element
 }
 
 var (
@@ -185,10 +193,23 @@ func Check(doc, prev *xcap.Element, pol Policy) error {
 			return err
 		}
 	}
+	if d := xcap.Depth(doc); d > xcap.MaxDepth {
+		return constraint("the document is nested deeper than %d elements", xcap.MaxDepth)
+	}
 	max := pol.MaxRules
 	if max <= 0 {
 		max = 32
 	}
+	// Unsupported conditions a stored rule already has are tolerated, so a
+	// phone can still change other rules.
+	var had map[string]bool
+	switch {
+	case prev != nil:
+		had = unsupportedIn(prev)
+	case pol.Existing != nil:
+		had = unsupportedIn(pol.Existing)
+	}
+	chk := &conditionPolicy{store: pol.StoreUnsupported, had: had}
 	seen := map[string]bool{}
 	for _, svc := range doc.Elements() {
 		if svc.Space != NS {
@@ -222,15 +243,29 @@ func Check(doc, prev *xcap.Element, pol Policy) error {
 		case OIR:
 			err = checkOIR(svc)
 		case CDIV:
-			err = checkCDIV(svc, pol, max)
+			err = checkCDIV(svc, pol, max, chk)
 		case ICB, OCB:
-			err = checkBarring(svc, max)
+			err = checkBarring(svc, max, chk)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// conditionPolicy decides what happens to a rule condition the engine
+// cannot evaluate.
+type conditionPolicy struct {
+	store bool
+	had   map[string]bool
+}
+
+func (p *conditionPolicy) refuse(service, rule, cond string) error {
+	if p.store || p.had[service+"|"+rule+"|"+cond] {
+		return nil
+	}
+	return constraint("%s: rule %q has %s, which this network does not evaluate", UnsupportedPhrase, rule, cond)
 }
 
 func onlyForeign(svc *xcap.Element) error {
@@ -264,7 +299,7 @@ func checkOIR(svc *xcap.Element) error {
 	return nil
 }
 
-func checkCDIV(svc *xcap.Element, pol Policy, max int) error {
+func checkCDIV(svc *xcap.Element, pol Policy, max int, chk *conditionPolicy) error {
 	var timer, rs int
 	for _, c := range svc.Elements() {
 		switch {
@@ -287,10 +322,17 @@ func checkCDIV(svc *xcap.Element, pol Policy, max int) error {
 		return schemaErr("NoReplyTimer and the ruleset may each appear once")
 	}
 	return checkRules(svc, max, func(r *xcap.Element, id string) error {
+		if err := checkConditionValues(r, id); err != nil {
+			return err
+		}
 		for _, cond := range conditionsOf(r) {
 			switch cond {
 			case "busy", "no-answer", "not-reachable", "not-registered", "anonymous", "media", "rule-deactivated",
-				"cp:identity", "cp:validity", "cp:sphere", "presence-status", "ocp:external-list", "communication-diverted":
+				"cp:identity", "cp:validity", "communication-diverted":
+			case "cp:sphere", "presence-status", "ocp:external-list":
+				if err := chk.refuse(svc.Local, id, cond); err != nil {
+					return err
+				}
 			default:
 				return constraint("rule %q: condition %s is not supported for communication diversion", id, cond)
 			}
@@ -403,7 +445,7 @@ func stripVisual(s string) string {
 	return strings.NewReplacer("-", "", ".", "", "(", "", ")", "", " ", "").Replace(s)
 }
 
-func checkBarring(svc *xcap.Element, max int) error {
+func checkBarring(svc *xcap.Element, max int, chk *conditionPolicy) error {
 	for _, c := range svc.Elements() {
 		if c.Space == NS {
 			return schemaErr("<%s> has no child <%s>", svc.Local, c.Local)
@@ -416,9 +458,16 @@ func checkBarring(svc *xcap.Element, max int) error {
 	}
 	incoming := svc.Local == ICB
 	return checkRules(svc, max, func(r *xcap.Element, id string) error {
+		if err := checkConditionValues(r, id); err != nil {
+			return err
+		}
 		for _, cond := range conditionsOf(r) {
 			switch cond {
-			case "rule-deactivated", "cp:identity", "cp:validity", "cp:sphere", "ocp:external-list", "ocp:other-identity", "media", "roaming":
+			case "rule-deactivated", "cp:identity", "cp:validity", "media", "roaming":
+			case "cp:sphere", "ocp:external-list", "ocp:other-identity":
+				if err := chk.refuse(svc.Local, id, cond); err != nil {
+					return err
+				}
 			case "anonymous", "communication-diverted":
 				if !incoming {
 					return constraint("rule %q: %s applies only to incoming barring", id, cond)

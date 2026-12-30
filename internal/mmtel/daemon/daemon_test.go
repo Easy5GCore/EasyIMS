@@ -156,7 +156,7 @@ func testConfig() Config {
 	return c
 }
 
-func newTestServer(t *testing.T, cfg Config) (*Server, *memBackend) {
+func newTestServer(t testing.TB, cfg Config) (*Server, *memBackend) {
 	t.Helper()
 	be := newMem()
 	be.recs[imsi] = store.Record{IMSI: imsi, MSISDN: msisdn, Version: 1}

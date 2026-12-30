@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<a xmlns=\"urn:x\"><b xmlns=\"\"/></a>")
