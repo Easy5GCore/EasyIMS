@@ -224,22 +224,26 @@ ensure_go() {
 	fi
 	step 20 "downloading Go $GO_VERSION"
 	local tmp tgz
-	tmp=$(mktemp -d "$VAR/.go.XXXXXX")
+	tmp=$(mktemp -d "$VAR/.go.XXXXXX") || die 7 "cannot make a work directory under $VAR"
 	tgz=$tmp/go.tgz
 	if ! curl -fsSL --retry 2 --connect-timeout 15 -o "$tgz" "$GO_BASE/go$GO_VERSION.linux-amd64.tar.gz"; then
 		rm -rf "$tmp"
+		WHY="Go $GO_VERSION cannot be downloaded from $GO_BASE"
 		return 1
 	fi
 	if [ "$(sha256sum "$tgz" | cut -d' ' -f1)" != "$GO_SHA256" ]; then
 		rm -rf "$tmp"
 		die 7 "the Go $GO_VERSION download does not match its pinned sha256: refusing it"
 	fi
-	mkdir "$tmp/x"
-	tar -C "$tmp/x" -xzf "$tgz"
-	echo "$GO_SHA256" >"$tmp/x/go/.sha256"
-	install -d -m 0755 "$LIB/go"
-	rm -rf "$GODIR"
-	mv -T "$tmp/x/go" "$GODIR"
+	# This function runs inside a condition, where set -e does not apply: every step is checked.
+	if ! { mkdir "$tmp/x" && tar -C "$tmp/x" -xzf "$tgz" && [ -x "$tmp/x/go/bin/go" ]; }; then
+		rm -rf "$tmp"
+		die 7 "the Go $GO_VERSION archive does not unpack here (tar failed)"
+	fi
+	if ! { echo "$GO_SHA256" >"$tmp/x/go/.sha256" && install -d -m 0755 "$LIB/go" && rm -rf "$GODIR" && mv -T "$tmp/x/go" "$GODIR"; }; then
+		rm -rf "$tmp"
+		die 7 "cannot install Go $GO_VERSION under $LIB/go"
+	fi
 	rm -rf "$tmp"
 }
 
@@ -249,16 +253,19 @@ ensure_go() {
 # when the repository cannot be reached and the cache does not have the tag.
 fetch_source() {
 	local tag=$1 commit=$2 got
+	command -v git >/dev/null || die 7 "git is not installed (install.sh installs it)"
+	# This function runs inside a condition, where set -e does not apply: every step is checked.
 	if [ ! -d "$SRC/.git" ]; then
-		install -d -m 0755 "$(dirname "$SRC")"
-		rm -rf "$SRC"
-		git init -q "$SRC"
-		git -C "$SRC" remote add origin "$REPO"
+		{ install -d -m 0755 "$(dirname "$SRC")" && rm -rf "$SRC" && git init -q "$SRC" && git -C "$SRC" remote add origin "$REPO"; } ||
+			die 7 "cannot set up the source cache $SRC"
 	fi
-	git -C "$SRC" remote set-url origin "$REPO"
+	git -C "$SRC" remote set-url origin "$REPO" || die 7 "cannot set up the source cache $SRC"
 	if ! git -C "$SRC" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null 2>&1; then
 		step 30 "fetching $tag from $REPO"
-		git -C "$SRC" fetch -q --force --no-tags origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || return 1
+		if ! git -C "$SRC" fetch -q --force --no-tags origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null; then
+			WHY="$REPO cannot be reached (or has no tag $tag)"
+			return 1
+		fi
 	fi
 	got=$(git -C "$SRC" rev-parse "refs/tags/$tag^{commit}")
 	if [ "$got" != "$commit" ]; then
@@ -267,8 +274,7 @@ fetch_source() {
 		got=$(git -C "$SRC" rev-parse "refs/tags/$tag^{commit}")
 	fi
 	[ "$got" = "$commit" ] || die 5 "the tag $tag is commit $got, not $commit: refusing it"
-	git -C "$SRC" checkout -q --force --detach "$commit"
-	git -C "$SRC" clean -qfdx
+	{ git -C "$SRC" checkout -q --force --detach "$commit" && git -C "$SRC" clean -qfdx; } || die 7 "cannot check out $tag in $SRC"
 }
 
 # build_tag TAG COMMIT: compile it into BUILD_DIR. Returns 1 when the Go
@@ -287,7 +293,10 @@ build_tag() {
 	if [ "$rc" -ne 0 ]; then
 		tail -n 5 "$tmp/build.log" | sed 's/^/mmtel: build: /' >&2
 		rm -rf "$tmp"
-		[ "$rc" -eq 66 ] && return 1
+		if [ "$rc" -eq 66 ]; then
+			WHY="the Go modules of $tag cannot be downloaded"
+			return 1
+		fi
 		die 7 "the build of $tag failed"
 	fi
 	step 70 "checking the new binary"
@@ -368,6 +377,8 @@ else
 fi
 
 step 5 "installing $want_tag ($want_commit)"
+# WHY says what could not be reached when a step returns 1.
+WHY="the repository or Go cannot be reached"
 fallback=0
 if [ "${EASY_OFFLINE:-}" = 1 ]; then
 	fallback=1
@@ -386,7 +397,8 @@ if [ "$fallback" = 0 ]; then
 	fallback=1
 fi
 if [ "$MODE" = pin ]; then
+	[ "${EASY_OFFLINE:-}" = 1 ] || say "$WHY: installing the bundled build"
 	bundled_install
 	exit 0
 fi
-die 6 "the repository or Go cannot be reached"
+die 6 "$WHY"

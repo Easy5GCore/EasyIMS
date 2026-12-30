@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-MMTel/daemon"
 )
 
@@ -96,6 +97,24 @@ func TestUpgradeArgsValidate(t *testing.T) {
 		{Ref: "v0.1.1", ExpectedCommit: "abc"}, {Ref: "v0.1.1; rm", ExpectedCommit: good.ExpectedCommit}} {
 		if bad.Validate() == nil {
 			t.Errorf("%+v passed", bad)
+		}
+	}
+}
+
+// Both kinds run detached, in their own unit: inside the agent's sandbox GNU
+// tar cannot unpack the Go toolchain (openat2 answers ENOSYS there).
+func TestKindsRunDetached(t *testing.T) {
+	reg := hostjob.NewRegistry()
+	if err := (Env{}).Register(reg); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{KindUpgrade, KindRollback} {
+		k, err := reg.Get(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !k.Detach {
+			t.Errorf("%s is not detached", name)
 		}
 	}
 }
