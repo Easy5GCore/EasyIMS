@@ -17412,8 +17412,16 @@
             "description": "Caller ID restriction (OIR/CLIR)",
             "type": "boolean"
           },
+          "time_zone": {
+            "description": "Time zone (IANA name, for example Europe/Berlin; UTC by default) in which the times of a forwarding or barring rule's validity are read when they carry no zone of their own",
+            "type": "string"
+          },
           "tir": {
             "description": "Connected-number restriction (TIR) and presentation (TIP)",
+            "type": "boolean"
+          },
+          "unknown_barring_match": {
+            "description": "Treat a barring rule that has a condition this network cannot evaluate (sphere, presence status, external list) as matching, so it bars; off, such a rule is skipped and the call goes through. Only rules saved before the network began refusing these conditions can have one",
             "type": "boolean"
           },
           "unregistered_is_unreachable": {
@@ -17435,6 +17443,8 @@
           "dnd_code",
           "numbers_only",
           "forbidden_targets",
+          "time_zone",
+          "unknown_barring_match",
           "decision_timeout_ms"
         ],
         "type": "object"
@@ -33662,6 +33672,89 @@
         ],
         "type": "object"
       },
+      "UnsupportedRule": {
+        "additionalProperties": false,
+        "properties": {
+          "barring": {
+            "description": "A barring rule: it lets calls through while the site does not treat unknown barring conditions as a match",
+            "type": "boolean"
+          },
+          "conditions": {
+            "description": "The conditions that cannot be evaluated",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rule": {
+            "description": "The rule's id",
+            "type": "string"
+          },
+          "service": {
+            "description": "The service element the rule is in (communication-diversion, incoming-communication-barring, outgoing-communication-barring)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "rule",
+          "conditions",
+          "barring"
+        ],
+        "type": "object"
+      },
+      "UnsupportedRules": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UnsupportedRules.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedSubscriber"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "UnsupportedSubscriber": {
+        "additionalProperties": false,
+        "properties": {
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Update": {
         "additionalProperties": false,
         "properties": {
@@ -34131,6 +34224,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "store_unsupported": {
+            "description": "Save rules a phone sends with a condition this network cannot evaluate (sphere, presence status, external list) instead of refusing them with 409; they are stored but never forward, and bar only when the barring option below is on",
+            "type": "boolean"
+          },
           "tls": {
             "description": "Also serve HTTPS (self-signed certificate; phones rarely check it)",
             "type": "boolean"
@@ -34156,7 +34253,8 @@
           "trusted_subnets",
           "lenient",
           "auto_create",
-          "rate_limit"
+          "rate_limit",
+          "store_unsupported"
         ],
         "type": "object"
       },
@@ -45140,6 +45238,38 @@
           "mmtel"
         ],
         "x-permission": "subscribers.write"
+      }
+    },
+    "/mmtel/services/unsupported": {
+      "get": {
+        "operationId": "listUnsupportedServiceRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Subscribers whose stored services hold a rule with a condition the TAS cannot evaluate (sphere, presence status, external list): a forwarding rule never forwards, a barring rule bars only while \"treat unknown barring conditions as a match\" is on",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/mmtel/status": {

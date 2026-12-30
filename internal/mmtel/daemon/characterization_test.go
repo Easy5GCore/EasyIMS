@@ -82,7 +82,7 @@ func TestCharacterizeStatusCodes(t *testing.T) {
 func TestCharacterizeAllowOn405(t *testing.T) {
 	_, _, h, doc := charServer(t)
 	r := do(t, h, "PATCH", doc, ueIP, "")
-	if r.Code != 405 || r.Header().Get("Allow") != "GET, HEAD, PUT, DELETE" {
+	if r.Code != 405 || r.Header().Get("Allow") != "GET, HEAD, PUT, DELETE, OPTIONS" {
 		t.Errorf("PATCH: %d Allow=%q", r.Code, r.Header().Get("Allow"))
 	}
 }
@@ -120,17 +120,6 @@ func TestCharacterizeWriteIsHistory(t *testing.T) {
 	}
 	if len(be.puts) != before+1 || be.puts[before].Source != store.SourceUt {
 		t.Fatalf("puts %d", len(be.puts))
-	}
-}
-
-// W1 as it is before phase 1: a rule with a condition the engine cannot
-// evaluate is saved with 200.
-func TestCharacterizeUnsupportedConditionSavedAsIs(t *testing.T) {
-	_, _, h, doc := charServer(t)
-	rule := `<cp:rule xmlns:cp="urn:ietf:params:xml:ns:common-policy" xmlns="http://uri.etsi.org/ngn/params/xml/simservs/xcap" id="call-diversion-unconditional">` +
-		`<cp:conditions><cp:sphere value="work"/></cp:conditions><cp:actions><forward-to><target>tel:+15557654321</target></forward-to></cp:actions></cp:rule>`
-	if r := do(t, h, "PUT", doc+ruleSel, ueIP, rule); r.Code != 200 {
-		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 }
 

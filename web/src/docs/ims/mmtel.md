@@ -4,7 +4,7 @@ summary: Call forwarding, barring, caller ID and Do Not Disturb through the buil
 order: 8
 routes: [/mmtel, /subscribers/$imsi]
 settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS", "define:CONF_IP", "define:CONF_EVENTS", "define:SCSCF_URI", "define:SCSCF_ORIG", "define:ANN_URI"]
-tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari, feature codes, star codes, vertical service codes, "*72", "*73", "*67", "*82", "*78", "*77", announcement, spoken confirmation, prompts, recordings, X-EasyIMS-Prompt]
+tags: [mmtel, validity, time zone, unsupported conditions, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari, feature codes, star codes, vertical service codes, "*72", "*73", "*67", "*82", "*78", "*77", announcement, spoken confirmation, prompts, recordings, X-EasyIMS-Prompt]
 ---
 
 VoLTE phones expect the network to provide the services a mobile network always had: call
@@ -188,6 +188,8 @@ decisions, decision errors, Ut requests and refusals, active forwarding and Do N
 | Add a Diversion header | off | Adds an RFC 5806 `Diversion` header next to `History-Info`, for carriers and voicemail systems that only read that. |
 | Numbers only | off | Forwarding targets must be telephone numbers, not SIP addresses. |
 | Numbers calls may never be forwarded to | none | Besides the emergency numbers of PSTN → Numbers, which are always refused as targets. |
+| Time zone | UTC | Reads the times of a rule's validity (`cp:validity`) that carry no zone of their own. An IANA name such as `Europe/Berlin`. A time with an offset or `Z` is exact whatever this says. |
+| Treat unknown barring conditions as a match | off | See [Rule conditions](#rule-conditions-the-network-cannot-evaluate). |
 | Do Not Disturb response | 486 Busy Here | What callers of a subscriber in Do Not Disturb get. With 486 the subscriber's busy forwarding applies; 480 or 603 refuse the call outright. |
 
 ### New subscribers
@@ -212,9 +214,44 @@ These apply only when a subscriber's document is created; existing subscribers k
 | How phones prove who they are | registered address, Ut password | See above. At least one is needed; trusted pools need at least one prefix. |
 | Accept phones' non-standard requests | on | Tolerates missing namespace prefixes, a missing `simservs` step and an `XCAP.3gpp.org` path prefix, which some phones send. |
 | Create settings on first request | on | A subscriber the HSS knows gets the default document when its phone first asks, instead of 404, which some phones read as "not supported". |
+| Store conditions this network cannot evaluate | off | A phone that saves a rule with a `cp:sphere`, `presence-status`, `ocp:external-list` or `ocp:other-identity` condition gets `409` (`constraint-failure`, "condition not supported by this network"). On, the rule is stored instead. See [Rule conditions](#rule-conditions-the-network-cannot-evaluate). |
 
 With Ut on, DNS answers `xcap.<IMS domain>` and the 3GPP default name with the Ut address, and the
 firewall opens the Ut ports to the UE pools.
+
+### Rule conditions the network cannot evaluate
+
+A forwarding or barring rule can carry conditions besides the call event. The TAS evaluates these:
+busy, no answer, not reachable, not registered, anonymous caller, media (audio or video),
+international, international except the home country, diverted call, rule deactivated, and, since
+this release, **validity** (one or more `from`/`until` time ranges, the start included and the end
+excluded; times without a zone are read in the site's *Time zone*) and **identity lists** of any
+length (`cp:one` ids, and `cp:many` for a whole domain, subdomains included, or for everyone, with
+`cp:except` entries for ids and domains).
+
+Conditions that need presence, location or an external list server (`cp:sphere`,
+`presence-status`, `ocp:external-list`, `ocp:other-identity`) cannot be evaluated. They are refused
+when a phone or the GUI saves the rule: `409` with the `xcap-error` condition `constraint-failure`
+and the phrase "condition not supported by this network", so the user is not told a rule is saved
+that never fires. A rule that already has such a condition is not blocked from staying: other
+changes to that subscriber's document go through, and only a new rule with the condition is
+refused. The site can keep them anyway with **Store conditions this network cannot evaluate** (Ut
+page). A stored rule with one never forwards. A stored *barring* rule is skipped by default, which
+lets the call through; with **Treat unknown barring conditions as a match** (Services page) it
+counts as matching and bars, the rule's other conditions still having to hold.
+
+The Services page lists the subscribers that have such rules, so you can decide before turning the
+barring option on (API: `GET /mmtel/services/unsupported`).
+
+### What the Ut server answers
+
+Every success carries an `ETag` of the document; `GET` and `HEAD` answer `Cache-Control: no-store`
+so a phone never shows a cached copy of a setting changed from the GUI or by a dialled code;
+`OPTIONS` answers `200` with `Allow`. Some phone habits are accepted on purpose and covered by
+tests: saving an empty rule (no conditions or actions) or a deactivated one succeeds, and a
+deactivated forwarding rule keeps its target, which the phone reads back to show the number.
+Requests are bounded: documents up to 1 MiB, nested at most 64 elements deep, selectors up to
+4096 bytes; a request over a limit is refused (a phone's own body is capped at 64 KiB).
 
 ### Conferences
 

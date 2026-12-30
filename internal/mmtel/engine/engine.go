@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 )
@@ -57,6 +58,21 @@ type Config struct {
 	FeatureAnswer int
 	// Voicemail: deposits and the pilot number (voicemail.go).
 	Voicemail Voicemail
+	// Location reads validity times that carry no zone and is the zone
+	// they are meant in; nil is UTC.
+	Location *time.Location
+	// Now is the clock for validity conditions; nil is time.Now.
+	Now func() time.Time
+	// UnknownBarringMatches makes a barring rule with a condition the
+	// engine cannot evaluate count as matching (see condsHold).
+	UnknownBarringMatches bool
+}
+
+func (c Config) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 // Request is what kamailio-tas tells the engine about an initial request.
@@ -234,7 +250,7 @@ func decideOrig(cfg Config, req Request, sub Subscriber, d Decision, once string
 		called := uriUser(req.RURI)
 		class := classify(cfg, called)
 		in := evalIn{Called: called, Class: class, Video: req.Video}
-		if r, ok := firstBarring(s.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
+		if r, ok := firstBarring(cfg, s.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
 			d.Action, d.Code, d.Reason, d.Service = "reject", 603, "Decline", "OCB"
 			d.Privacy = ""
 			return d
@@ -258,7 +274,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	in := evalIn{Caller: caller, Anonymous: anonymous, Diverted: diverted, Video: req.Video}
 
 	if !cfg.DisableICB && s.ICB.Present && s.ICB.Active {
-		if r, ok := firstBarring(s.ICB.Rules, in, true); ok && r.Allow != nil && !*r.Allow {
+		if r, ok := firstBarring(cfg, s.ICB.Rules, in, true); ok && r.Allow != nil && !*r.Allow {
 			d.Action, d.Service = "reject", "ICB"
 			if r.Cond.Anonymous {
 				d.Code, d.Reason, d.Service = 433, "Anonymity Disallowed", "ACR"
@@ -313,11 +329,11 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	// unregistered user when the network says so and nothing else
 	// matched (IR.92 phones set CFNL and CFNRc together, others only
 	// CFNRc).
-	r, ok := firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+	r, ok := firstForward(cfg, s.CDIV.Rules, in, func(c simservs.Conditions) bool {
 		return !c.HasEvent() && (!c.NotRegistered || unreg)
 	})
 	if !ok && unreg && cfg.UnregisteredIsUnreachable {
-		r, ok = firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+		r, ok = firstForward(cfg, s.CDIV.Rules, in, func(c simservs.Conditions) bool {
 			return c.NotReachable && !c.Busy && !c.NoAnswer
 		})
 	}
@@ -349,7 +365,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 		return voicemailDivert(cfg, sub, d, hist, served)
 	}
 	event := func(pick func(simservs.Conditions) bool, cause int) (string, string, string, bool) {
-		r, ok := firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+		r, ok := firstForward(cfg, s.CDIV.Rules, in, func(c simservs.Conditions) bool {
 			return pick(c) && !c.NotRegistered
 		})
 		if !ok || r.Target == "" {
@@ -439,8 +455,20 @@ type evalIn struct {
 }
 
 // condsHold evaluates the conditions that are known at setup.
-func condsHold(c simservs.Conditions, in evalIn, incoming bool) bool {
-	if c.Deactivated || len(c.Unsupported) > 0 {
+//
+// A condition the engine cannot evaluate makes a forwarding rule never
+// match (the safe reading). For a barring rule the same reading would let
+// the call through, so it is the site's choice (UnknownBarringMatches):
+// off, the rule is skipped; on, the unknown condition counts as met and
+// the rule's other conditions decide.
+func condsHold(cfg Config, c simservs.Conditions, in evalIn, incoming, barring bool) bool {
+	if c.Deactivated {
+		return false
+	}
+	if len(c.Unsupported) > 0 && !(barring && cfg.UnknownBarringMatches) {
+		return false
+	}
+	if c.HasValidity && !simservs.Holds(c.Validity, cfg.now(), cfg.Location) {
 		return false
 	}
 	if c.Anonymous && !in.Anonymous {
@@ -469,27 +497,85 @@ func condsHold(c simservs.Conditions, in evalIn, incoming bool) bool {
 			return false
 		}
 	}
-	if len(c.Identities) > 0 {
+	if c.HasIdentity {
 		other := in.Caller
 		if !incoming {
 			other = in.Called
 		}
-		match := false
-		for _, id := range c.Identities {
-			if sameIdentity(id, other) {
-				match = true
-			}
-		}
-		if !match {
+		if !identityHolds(c, other) {
 			return false
 		}
 	}
 	return true
 }
 
-func firstBarring(rules []simservs.Rule, in evalIn, incoming bool) (simservs.Rule, bool) {
+// identityHolds evaluates a cp:identity condition (RFC 4745 §6.2) against
+// the other party: it holds when the party is one of the listed ids or
+// is covered by a cp:many (its domain, subdomains included, or any
+// domain) and not excepted. A list of any length is evaluated.
+func identityHolds(c simservs.Conditions, party string) bool {
+	for _, id := range c.Identities {
+		if sameIdentity(id, party) {
+			return true
+		}
+	}
+	host := uriHost(party)
+	for _, m := range c.Many {
+		if m.Domain != "" && !domainWithin(host, m.Domain) {
+			continue
+		}
+		excepted := false
+		for _, id := range m.ExceptIDs {
+			if sameIdentity(id, party) {
+				excepted = true
+			}
+		}
+		for _, d := range m.ExceptDomains {
+			if domainWithin(host, d) {
+				excepted = true
+			}
+		}
+		if !excepted {
+			return true
+		}
+	}
+	return false
+}
+
+// uriHost is the host of a SIP URI ("" for a tel URI or anything else).
+func uriHost(u string) string {
+	u = strings.TrimSpace(strings.Trim(strings.TrimSpace(u), "<>"))
+	low := strings.ToLower(u)
+	if !strings.HasPrefix(low, "sip:") && !strings.HasPrefix(low, "sips:") {
+		return ""
+	}
+	rest := u[strings.IndexByte(u, ':')+1:]
+	if at := strings.LastIndexByte(rest, '@'); at >= 0 {
+		rest = rest[at+1:]
+	}
+	if i := strings.IndexAny(rest, ";?"); i >= 0 {
+		rest = rest[:i]
+	}
+	if strings.HasPrefix(rest, "[") {
+		if i := strings.IndexByte(rest, ']'); i >= 0 {
+			return strings.ToLower(rest[:i+1])
+		}
+	}
+	if i := strings.IndexByte(rest, ':'); i >= 0 {
+		rest = rest[:i]
+	}
+	return strings.ToLower(rest)
+}
+
+// domainWithin reports whether host is domain or one of its subdomains.
+func domainWithin(host, domain string) bool {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	return host != "" && domain != "" && (host == domain || strings.HasSuffix(host, "."+domain))
+}
+
+func firstBarring(cfg Config, rules []simservs.Rule, in evalIn, incoming bool) (simservs.Rule, bool) {
 	for _, r := range rules {
-		if condsHold(r.Cond, in, incoming) {
+		if condsHold(cfg, r.Cond, in, incoming, true) {
 			return r, true
 		}
 	}
@@ -498,7 +584,7 @@ func firstBarring(rules []simservs.Rule, in evalIn, incoming bool) (simservs.Rul
 
 // firstForward returns the first forwarding rule the filter admits whose
 // other conditions hold.
-func firstForward(rules []simservs.Rule, in evalIn, filter func(simservs.Conditions) bool) (simservs.Rule, bool) {
+func firstForward(cfg Config, rules []simservs.Rule, in evalIn, filter func(simservs.Conditions) bool) (simservs.Rule, bool) {
 	for _, r := range rules {
 		if !r.Forward || !filter(r.Cond) {
 			continue
@@ -507,7 +593,7 @@ func firstForward(rules []simservs.Rule, in evalIn, filter func(simservs.Conditi
 		// Event and registration conditions were checked by filter;
 		// evaluate the rest.
 		c.Busy, c.NoAnswer, c.NotReachable, c.NotRegistered = false, false, false, false
-		if condsHold(c, in, true) {
+		if condsHold(cfg, c, in, true, false) {
 			return r, true
 		}
 	}
@@ -637,7 +723,7 @@ func targetURI(cfg Config, t string, sub Subscriber, served string) (string, boo
 		// (TS 24.611): a barred target is not used.
 		if !cfg.DisableOCB && sub.Doc.OCB.Present && sub.Doc.OCB.Active {
 			in := evalIn{Called: n, Class: classify(cfg, n)}
-			if r, ok := firstBarring(sub.Doc.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
+			if r, ok := firstBarring(cfg, sub.Doc.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
 				return "", false
 			}
 		}

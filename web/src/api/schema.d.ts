@@ -3688,6 +3688,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mmtel/services/unsupported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscribers whose stored services hold a rule with a condition the TAS cannot evaluate (sphere, presence status, external list): a forwarding rule never forwards, a barring rule bars only while "treat unknown barring conditions as a match" is on */
+        get: operations["listUnsupportedServiceRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mmtel/status": {
         parameters: {
             query?: never;
@@ -13487,8 +13504,12 @@ export interface components {
             oip: boolean;
             /** @description Caller ID restriction (OIR/CLIR) */
             oir: boolean;
+            /** @description Time zone (IANA name, for example Europe/Berlin; UTC by default) in which the times of a forwarding or barring rule's validity are read when they carry no zone of their own */
+            time_zone: string;
             /** @description Connected-number restriction (TIR) and presentation (TIP) */
             tir: boolean;
+            /** @description Treat a barring rule that has a condition this network cannot evaluate (sphere, presence status, external list) as matching, so it bars; off, such a rule is skipped and the call goes through. Only rules saved before the network began refusing these conditions can have one */
+            unknown_barring_match: boolean;
             /** @description Forward calls to an unregistered phone with its not-reachable rule when it has no not-logged-in rule */
             unregistered_is_unreachable: boolean;
         };
@@ -19514,6 +19535,32 @@ export interface components {
             reason?: string;
             set_in?: string;
         };
+        UnsupportedRule: {
+            /** @description A barring rule: it lets calls through while the site does not treat unknown barring conditions as a match */
+            barring: boolean;
+            /** @description The conditions that cannot be evaluated */
+            conditions: string[];
+            /** @description The rule's id */
+            rule: string;
+            /** @description The service element the rule is in (communication-diversion, incoming-communication-barring, outgoing-communication-barring) */
+            service: string;
+        };
+        UnsupportedRules: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UnsupportedRules.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["UnsupportedSubscriber"][];
+            /** Format: int64 */
+            total: number;
+        };
+        UnsupportedSubscriber: {
+            imsi: string;
+            msisdn: string;
+            rules: components["schemas"]["UnsupportedRule"][];
+        };
         Update: {
             /**
              * Format: uri
@@ -19729,6 +19776,8 @@ export interface components {
              * @description Requests per minute per phone address
              */
             rate_limit: number;
+            /** @description Save rules a phone sends with a condition this network cannot evaluate (sphere, presence status, external list) instead of refusing them with 409; they are stored but never forward, and bar only when the barring option below is on */
+            store_unsupported: boolean;
             /** @description Also serve HTTPS (self-signed certificate; phones rarely check it) */
             tls: boolean;
             /** Format: int64 */
@@ -27337,6 +27386,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProvisionOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listUnsupportedServiceRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsupportedRules"];
                 };
             };
             /** @description Error */

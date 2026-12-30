@@ -181,3 +181,48 @@ func TestProvision(t *testing.T) {
 		t.Fatalf("msisdn sync: %v %q", err, m.recs[imsi].MSISDN)
 	}
 }
+
+func (m *memStore) All(_ context.Context, fn func(store.Record) error) error {
+	for _, r := range m.recs {
+		if err := fn(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const unsupportedXML = `<simservs xmlns="http://uri.etsi.org/ngn/params/xml/simservs/xcap" xmlns:cp="urn:ietf:params:xml:ns:common-policy">` +
+	`<incoming-communication-barring active="true"><cp:ruleset><cp:rule id="b"><cp:conditions><cp:sphere value="work"/></cp:conditions>` +
+	`<cp:actions><allow>false</allow></cp:actions></cp:rule></cp:ruleset></incoming-communication-barring></simservs>`
+
+func TestUnsupportedRulesAreListedAndEditable(t *testing.T) {
+	ctx := context.Background()
+	m := newMem()
+	a := NewWith(m)
+	// A stored document from before the network refused such conditions.
+	m.recs[imsi] = store.Record{IMSI: imsi, MSISDN: msisdn, Doc: []byte(unsupportedXML), ETag: store.ETag([]byte(unsupportedXML)), Version: 1}
+	m.recs["001010000000002"] = store.Record{IMSI: "001010000000002", Doc: []byte(`<simservs xmlns="http://uri.etsi.org/ngn/params/xml/simservs/xcap"/>`), Version: 1}
+	got, err := a.Unsupported(ctx)
+	if err != nil || len(got) != 1 || got[0].IMSI != imsi || got[0].Rules[0].Rule != "b" || !got[0].Rules[0].Barring || got[0].Rules[0].Conditions[0] != "cp:sphere" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// The operator can still change other things in that document, but not
+	// add the condition to a new rule.
+	sub, err := a.Get(ctx, imsi, msisdn, settings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SetDND(ctx, imsi, msisdn, true, sub.Version, "admin", settings()); err != nil {
+		t.Fatalf("DND: %v", err)
+	}
+	sub, _ = a.Get(ctx, imsi, msisdn, settings())
+	same := strings.Replace(sub.XML, `id="b"`, `id="c"`, 1)
+	if _, err := a.PutXML(ctx, imsi, msisdn, same, sub.Version, "admin", settings()); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), simservs.UnsupportedPhrase) {
+		t.Fatalf("a new rule with the condition: %v", err)
+	}
+	on := settings()
+	on.StoreUnsupported = true
+	if _, err := a.PutXML(ctx, imsi, msisdn, same, sub.Version, "admin", on); err != nil {
+		t.Fatalf("with the site option: %v", err)
+	}
+}

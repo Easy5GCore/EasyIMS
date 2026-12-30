@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// MaxPath is the longest request path or query ParseRef accepts.
+const MaxPath = 8192
+
 // Ref is a parsed XCAP resource reference (RFC 4825 §6).
 type Ref struct {
 	AUID string
@@ -26,6 +29,9 @@ type Ref struct {
 // it is an error. rawQuery is the undecoded query.
 func ParseRef(escapedPath, rawQuery, root string) (Ref, error) {
 	var r Ref
+	if len(escapedPath) > MaxPath || len(rawQuery) > MaxPath {
+		return r, fmt.Errorf("the request path or query is longer than %d bytes", MaxPath)
+	}
 	root = strings.TrimRight(root, "/")
 	p := escapedPath
 	if root != "" {
@@ -69,6 +75,9 @@ func ParseRef(escapedPath, rawQuery, root string) (Ref, error) {
 		}
 	default:
 		return r, fmt.Errorf("the tree must be users or global")
+	}
+	if r.AUID == "" || r.Doc == "" || (!r.Global && r.XUI == "") {
+		return r, fmt.Errorf("the path leaves out the application unique ID, the user or the document")
 	}
 	if hasSel {
 		// Decode once: '/' stays the step separator because clients

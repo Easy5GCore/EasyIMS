@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,7 @@ type Store interface {
 	Delete(ctx context.Context, imsi string) error
 	History(ctx context.Context, imsi string, limit int) ([]store.Version, error)
 	SubscriberBindings(ctx context.Context, imsi string) ([]store.Binding, error)
+	All(ctx context.Context, fn func(store.Record) error) error
 }
 
 // Settings are the site's MMTel rules the service applies.
@@ -48,10 +50,13 @@ type Settings struct {
 	// UserDomain is the home domain of the subscriber with an IMSI: the
 	// domain of its private identity (Ut Digest usernames). Nil: Domain.
 	UserDomain func(imsi string) string
-	Provision simservs.Provision
+	Provision  simservs.Provision
 	// Forbidden are numbers no forwarding may target (emergency numbers).
 	Forbidden   []string
 	NumbersOnly bool
+	// StoreUnsupported keeps rules with conditions the TAS cannot evaluate
+	// (the site's "store unsupported conditions" option).
+	StoreUnsupported bool
 }
 
 // userDomain is the home domain of the subscriber with imsi.
@@ -64,8 +69,10 @@ func (s Settings) userDomain(imsi string) string {
 	return s.Domain
 }
 
-func (s Settings) policy(own ...string) simservs.Policy {
-	return simservs.Policy{Own: own, Forbidden: s.Forbidden, NumbersOnly: s.NumbersOnly}
+// policy is the document policy for an operator edit of existing, which
+// may already hold rules with unsupported conditions (kept as they are).
+func (s Settings) policy(existing *xcap.Element, own ...string) simservs.Policy {
+	return simservs.Policy{Own: own, Forbidden: s.Forbidden, NumbersOnly: s.NumbersOnly, StoreUnsupported: s.StoreUnsupported, Existing: existing}
 }
 
 // Service reads and writes subscribers' MMTel documents.
@@ -267,7 +274,7 @@ func (s *Service) PutForm(ctx context.Context, imsi, msisdn string, f simservs.F
 	if err != nil {
 		return nil, invalid(err)
 	}
-	if err := simservs.Check(nd, nil, set.policy(own(cur)...)); err != nil {
+	if err := simservs.Check(nd, nil, set.policy(doc, own(cur)...)); err != nil {
 		return nil, invalid(err)
 	}
 	summary := simservs.DescribeChange(cur.Form, simservs.FormOf(nd))
@@ -279,7 +286,7 @@ func (s *Service) PutForm(ctx context.Context, imsi, msisdn string, f simservs.F
 
 // PutXML saves a whole document edited as XML.
 func (s *Service) PutXML(ctx context.Context, imsi, msisdn, xml string, expect int, actor string, set Settings) (*SubscriberServices, error) {
-	st, cur, _, err := s.current(ctx, imsi, msisdn, expect, set)
+	st, cur, existing, err := s.current(ctx, imsi, msisdn, expect, set)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +294,7 @@ func (s *Service) PutXML(ctx context.Context, imsi, msisdn, xml string, expect i
 	if err != nil {
 		return nil, invalid(err)
 	}
-	if err := simservs.Check(nd, nil, set.policy(own(cur)...)); err != nil {
+	if err := simservs.Check(nd, nil, set.policy(existing, own(cur)...)); err != nil {
 		return nil, invalid(err)
 	}
 	return s.write(ctx, st, cur, nd, cur.DND, store.SourceGUI, actor, "Edited as XML: "+simservs.DescribeChange(cur.Form, simservs.FormOf(nd)))
@@ -332,7 +339,7 @@ func (s *Service) History(ctx context.Context, imsi string) ([]ServicesVersion, 
 
 // Rollback restores an earlier version (as a new version).
 func (s *Service) Rollback(ctx context.Context, imsi, msisdn string, version, expect int, actor string, set Settings) (*SubscriberServices, error) {
-	st, cur, _, err := s.current(ctx, imsi, msisdn, expect, set)
+	st, cur, existing, err := s.current(ctx, imsi, msisdn, expect, set)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +359,7 @@ func (s *Service) Rollback(ctx context.Context, imsi, msisdn string, version, ex
 			return nil, err
 		}
 		// The rules may have changed since (a newly forbidden target).
-		if err := simservs.Check(nd, nil, set.policy(own(cur)...)); err != nil {
+		if err := simservs.Check(nd, nil, set.policy(existing, own(cur)...)); err != nil {
 			return nil, invalid(err)
 		}
 		return s.write(ctx, st, cur, nd, v.DND, store.SourceRollback, actor, fmt.Sprintf("Restored version %d", version))
@@ -468,7 +475,7 @@ func (s *Service) RestoreServices(ctx context.Context, imsi, msisdn string, b Se
 	if m := digits(msisdn); m != "" {
 		own = append(own, m, "+"+m)
 	}
-	if err := simservs.Check(doc, nil, set.policy(own...)); err != nil {
+	if err := simservs.Check(doc, nil, set.policy(nil, own...)); err != nil {
 		return false, invalid(err)
 	}
 	cur, err := st.Get(ctx, imsi)
@@ -535,4 +542,39 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// UnsupportedSubscriber is a subscriber whose services hold rules the TAS
+// cannot evaluate.
+type UnsupportedSubscriber struct {
+	IMSI   string                     `json:"imsi"`
+	MSISDN string                     `json:"msisdn"`
+	Rules  []simservs.UnsupportedRule `json:"rules"`
+}
+
+// Unsupported lists the subscribers that have stored rules with conditions
+// the TAS cannot evaluate: a barring rule among them does not bar (unless
+// the site treats unknown barring conditions as a match), a forwarding
+// rule never forwards.
+func (s *Service) Unsupported(ctx context.Context) ([]UnsupportedSubscriber, error) {
+	st, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []UnsupportedSubscriber{}
+	err = st.All(ctx, func(r store.Record) error {
+		doc, err := simservs.ParseDocument(r.Doc)
+		if err != nil {
+			return nil // a document that does not parse is reported elsewhere
+		}
+		if rules := simservs.FindUnsupported(doc); len(rules) > 0 {
+			out = append(out, UnsupportedSubscriber{IMSI: r.IMSI, MSISDN: r.MSISDN, Rules: rules})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].IMSI < out[j].IMSI })
+	return out, nil
 }

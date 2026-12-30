@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<?xml version=\"1.0\"?><simservs xmlns=\"http://uri.etsi.org/ngn/params/xml/simservs/xcap\"><x a=\"1\">t<!--c--></x></simservs>")

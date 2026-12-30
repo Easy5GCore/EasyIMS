@@ -137,13 +137,32 @@ func TestCharacterizeNamespaceAndPrefixKept(t *testing.T) {
 	}
 }
 
-// Today the DOM parser accepts any depth: the limit added in phase 1
-// changes this test.
-func TestCharacterizeDeepNesting(t *testing.T) {
-	const depth = 1000
-	in := strings.Repeat("<a>", depth) + strings.Repeat("</a>", depth)
-	if _, err := Parse([]byte(in), nil); err != nil {
-		t.Fatalf("depth %d: %v", depth, err)
+// The DOM parser refuses nesting past MaxDepth (and documents past the
+// size and node limits) instead of building them.
+func TestParseLimits(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat("<a>", n) + strings.Repeat("</a>", n) }
+	if _, err := Parse([]byte(nest(MaxDepth)), nil); err != nil {
+		t.Errorf("depth %d: %v", MaxDepth, err)
+	}
+	for name, in := range map[string]string{
+		"deep":      nest(MaxDepth + 1),
+		"very deep": nest(100000),
+		"big":       "<a>" + strings.Repeat("x", MaxBytes) + "</a>",
+		"many":      "<a>" + strings.Repeat("<b/>", MaxNodes) + "</a>",
+	} {
+		err := func() error { _, err := Parse([]byte(in), nil); return err }()
+		if !errors.Is(err, ErrNotXML) || !errors.Is(err, ErrTooBig) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := ParseSelector(strings.Repeat("a/", MaxDepth+1)+"b", nil, nsSS, wellKnown); err == nil {
+		t.Error("a selector with too many steps was accepted")
+	}
+	if _, err := ParseSelector("a/"+strings.Repeat("b", MaxSelector), nil, nsSS, wellKnown); err == nil {
+		t.Error("a very long selector was accepted")
+	}
+	if _, err := ParseRef("/a/users/u/d/"+strings.Repeat("x", MaxPath), "", ""); err == nil {
+		t.Error("a very long path was accepted")
 	}
 }
 

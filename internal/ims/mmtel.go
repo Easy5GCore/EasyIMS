@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
 
@@ -185,6 +186,11 @@ type MMTelServices struct {
 	// ForbiddenTargets are numbers calls may never be forwarded to, besides
 	// the emergency numbers.
 	ForbiddenTargets []string `json:"forbidden_targets" doc:"Numbers calls may never be forwarded to, besides the emergency numbers"`
+	// TimeZone reads the times of validity conditions that carry no zone.
+	TimeZone string `json:"time_zone" doc:"Time zone (IANA name, for example Europe/Berlin; UTC by default) in which the times of a forwarding or barring rule's validity are read when they carry no zone of their own"`
+	// UnknownBarringMatch: a stored barring rule with a condition the TAS
+	// cannot evaluate counts as matching.
+	UnknownBarringMatch bool `json:"unknown_barring_match" doc:"Treat a barring rule that has a condition this network cannot evaluate (sphere, presence status, external list) as matching, so it bars; off, such a rule is skipped and the call goes through. Only rules saved before the network began refusing these conditions can have one"`
 	// DecisionTimeoutMS is how long the TAS waits for easyims-mmtel before
 	// it lets the call continue without services.
 	DecisionTimeoutMS int `json:"decision_timeout_ms" doc:"Milliseconds the TAS waits for a decision before letting the call continue untouched"`
@@ -219,6 +225,8 @@ type Ut struct {
 	// first Ut request.
 	AutoCreate bool `json:"auto_create" doc:"Create the default service settings on a phone's first Ut request"`
 	RateLimit  int  `json:"rate_limit" doc:"Requests per minute per phone address"`
+	// StoreUnsupported keeps rules with conditions the TAS cannot evaluate.
+	StoreUnsupported bool `json:"store_unsupported" doc:"Save rules a phone sends with a condition this network cannot evaluate (sphere, presence status, external list) instead of refusing them with 409; they are stored but never forward, and bar only when the barring option below is on"`
 }
 
 // Conference is the ad-hoc conference focus (TS 24.147): a second
@@ -297,7 +305,8 @@ func DefaultMMTel() MMTel {
 	return MMTel{
 		IP: "127.0.1.6", Port: 5060, ControlPort: 9166,
 		Services: MMTelServices{CDIV: true, ICB: true, OCB: true, OIR: true, OIP: true, TIR: true, MaxDiversions: 5,
-			UnregisteredIsUnreachable: true, Notify181: true, DNDCode: 486, ForbiddenTargets: []string{}, DecisionTimeoutMS: 800},
+			UnregisteredIsUnreachable: true, Notify181: true, DNDCode: 486, ForbiddenTargets: []string{}, DecisionTimeoutMS: 800,
+			TimeZone: "UTC"},
 		Defaults: MMTelDefaults{NoReplyTimer: 20, OIR: "not-restricted", OIP: true, TIP: true, CW: true},
 		Ut: Ut{Port: 80, TLSPort: 443, Auth: []string{"ims", "digest"}, TrustedSubnets: []string{}, Lenient: true,
 			AutoCreate: true, RateLimit: 120},
@@ -327,6 +336,7 @@ func (m *MMTel) normalize(s *Site) {
 	fillI(&m.Services.MaxDiversions, d.Services.MaxDiversions)
 	fillI(&m.Services.DNDCode, d.Services.DNDCode)
 	fillI(&m.Services.DecisionTimeoutMS, d.Services.DecisionTimeoutMS)
+	fillS(&m.Services.TimeZone, d.Services.TimeZone)
 	fillI(&m.Defaults.NoReplyTimer, d.Defaults.NoReplyTimer)
 	fillS(&m.Defaults.OIR, d.Defaults.OIR)
 	fillI(&m.Ut.Port, d.Ut.Port)
@@ -411,6 +421,9 @@ func (m MMTel) validate(s Site) []error {
 		}
 	}
 	sv := m.Services
+	if _, err := time.LoadLocation(sv.TimeZone); err != nil {
+		bad("the time zone %q is not a time zone name (for example Europe/Berlin or UTC)", sv.TimeZone)
+	}
 	if sv.MaxDiversions < 1 || sv.MaxDiversions > 10 {
 		bad("the forwarding limit must be 1–10")
 	}
@@ -765,6 +778,7 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	c.Ut.HSS = "http://127.0.0.1:8080"
 	c.Ut.HSSKey = "«secret:" + mmtelHSSKeySecret() + "»"
 	c.Ut.RateLimit = m.Ut.RateLimit
+	c.Ut.StoreUnsupported = m.Ut.StoreUnsupported
 	sv := m.Services
 	e := &c.Engine
 	e.CountryCode = s.PSTN.Numbering.CountryCode
@@ -788,6 +802,11 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	}
 	e.DNDCode = sv.DNDCode
 	e.NumbersOnly = sv.NumbersOnly
+	// UTC is the default: left out of the file, which keeps it as it was.
+	if !strings.EqualFold(sv.TimeZone, "UTC") {
+		e.TimeZone = sv.TimeZone
+	}
+	e.UnknownBarringMatch = sv.UnknownBarringMatch
 	e.Forbidden = append(append([]string{}, s.PSTN.Emergency.Numbers...), sv.ForbiddenTargets...)
 	e.Emergency = append([]string{}, s.PSTN.Emergency.Numbers...)
 	if m.FeatureCodes.Enabled {
@@ -832,7 +851,7 @@ func MMTelProvision(s Site) simservs.Provision {
 func MMTelSettings(s Site) mmadmin.Settings {
 	s.Normalize()
 	c := mmtelDaemonConfig(s)
-	return mmadmin.Settings{Domain: s.Domain, UserDomain: s.HomeDomainOf, Provision: c.ProvisionOf(), Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly}
+	return mmadmin.Settings{Domain: s.Domain, UserDomain: s.HomeDomainOf, Provision: c.ProvisionOf(), Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly, StoreUnsupported: c.Ut.StoreUnsupported}
 }
 
 const mmtelUnit = `# Generated by EasyIMS (MMTel). easyims-mmtel: Ut (XCAP) for phones and the

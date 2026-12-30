@@ -112,6 +112,13 @@ func (s *Server) mmtelTarget(ctx context.Context, imsi string) (string, admin.Se
 	return sub.MSISDN, ims.MMTelSettings(st.Site), nil
 }
 
+// UnsupportedRules is the list of subscribers with rules the TAS cannot
+// evaluate.
+type UnsupportedRules struct {
+	Items []admin.UnsupportedSubscriber `json:"items"`
+	Total int                           `json:"total"`
+}
+
 type servicesFormInput struct {
 	IMSI string `path:"imsi" pattern:"^[0-9]{15}$"`
 	Body struct {
@@ -284,6 +291,19 @@ func (s *Server) registerMMTel() {
 			out := &provisionOutput{}
 			out.Body.Created, out.Body.Total = n, len(subs)
 			return out, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "listUnsupportedServiceRules", Method: http.MethodGet, Path: "/mmtel/services/unsupported",
+		Summary: "Subscribers whose stored services hold a rule with a condition the TAS cannot evaluate (sphere, presence status, external list): a forwarding rule never forwards, a barring rule bars only while \"treat unknown barring conditions as a match\" is on", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body UnsupportedRules }, error) {
+			if _, err := require(ctx, auth.PermSubscribersRead); err != nil {
+				return nil, err
+			}
+			list, err := s.d.MMTel.Unsupported(ctx)
+			if err != nil {
+				return nil, mmtelErr(err)
+			}
+			return &struct{ Body UnsupportedRules }{Body: UnsupportedRules{Items: list, Total: len(list)}}, nil
 		})
 
 	stags := []string{"subscribers"}

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<cp:rule xmlns:cp=\"urn:ietf:params:xml:ns:common-policy\" id=\"a\"><cp:conditions><busy/></cp:conditions></cp:rule>")

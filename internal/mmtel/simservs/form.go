@@ -62,7 +62,7 @@ func has(list []string, v string) bool {
 // other conditions besides rule-deactivated.
 func signature(r Rule) string {
 	c := r.Cond
-	if len(c.Media) > 0 || len(c.Identities) > 0 || len(c.Unsupported) > 0 || c.Roaming || c.Diverted {
+	if len(c.Media) > 0 || c.HasIdentity || c.HasValidity || len(c.Unsupported) > 0 || c.Roaming || c.Diverted {
 		return ""
 	}
 	n := 0
@@ -154,8 +154,18 @@ func describe(r Rule) string {
 	for _, id := range c.Identities {
 		conds = append(conds, "party "+id)
 	}
+	for _, m := range c.Many {
+		w := "any party"
+		if m.Domain != "" {
+			w = "any party at " + m.Domain
+		}
+		conds = append(conds, w)
+	}
+	if c.HasValidity {
+		conds = append(conds, "during its validity times")
+	}
 	for _, u := range c.Unsupported {
-		conds = append(conds, u+" (not evaluated: the rule never matches)")
+		conds = append(conds, u+" (not evaluated by this network)")
 	}
 	when := "always"
 	if len(conds) > 0 {
