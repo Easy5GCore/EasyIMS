@@ -425,7 +425,7 @@ the same tag as a prebuilt copy, which the installer uses when the repository ca
 
 EasyManager can upgrade the MMTel server alone to a newer tag of the same schema, or roll it back, one
 node at a time, standby first. The service restarts once in about a second and calls in progress are not
-touched, because the TAS asks the server at call setup. A tag of another schema arrives with an EasyIMS
+touched, because the TAS asks the server at call setup. The service runs on the active node only; a standby has the build installed and the service stopped. Building a tag needs access to github.com, go.dev and proxy.golang.org on the node. A tag of another schema arrives with an EasyIMS
 upgrade, which renders the matching configuration.
 
 ### Advanced

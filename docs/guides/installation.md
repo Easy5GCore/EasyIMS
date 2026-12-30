@@ -65,7 +65,7 @@ opens the raw configuration file in a code editor. You never need to edit files 
 | Disk | **8 GB free on `/`** at install time | The installer checks this. Leave room for logs, metrics (15 days by default), call traces and crash dumps (capped at 1 GB). |
 | CPU | No installer check | The architecture's sizing target is 4 vCPU, 8 GB RAM and 40 GB disk minimum, 8 vCPU and 16 GB recommended. These figures are not yet confirmed by performance testing. |
 | Virtualisation | A VM is fine | The reference lab runs EasyIMS in a Proxmox VM. |
-| Internet access during install | Required | The installer uses the Ubuntu archive (including its source packages), GitHub (pyHSS), PyPI (pyHSS's Python packages) and, unless `--no-observability`, `apt.grafana.com`. |
+| Internet access during install | Required | The installer uses the Ubuntu archive (including its source packages), GitHub (pyHSS and the MMTel server), `go.dev` and `proxy.golang.org` (the MMTel server's Go toolchain and modules; without them a pin install uses the build bundled in the release), PyPI (pyHSS's Python packages) and, unless `--no-observability`, `apt.grafana.com`. |
 | Host role | A dedicated host | Don't install EasyIMS on the packet core's host: co-location is not a supported deployment. Don't run ufw or firewalld beside EasyIMS's firewall. |
 
 EasyIMS takes over the host's network configuration (it converts netplan to systemd-networkd files
@@ -275,6 +275,24 @@ kamailio version and the same inputs keeps the installed build. Why each patch e
 pyHSS's configuration and its systemd units are written later, when you deploy the IMS. The
 installed version is stamped with the patch set, so a release with new patches reinstalls pyHSS and
 restarts its running services.
+
+### Built on the target: the MMTel server
+
+`packaging/mmtel/install-mmtel.sh` runs as root and installs `easyims-mmtel` from the public module
+[EasyCore-MMTel](https://github.com/Easy5GCore/EasyCore-MMTel):
+
+1. installs the pinned Go toolchain and checks its SHA-256;
+2. fetches the tag in `packaging/mmtel/source.env` and refuses it unless the tag points at the pinned
+   commit;
+3. builds it with CGO off into `/usr/lib/easyims/mmtel/<commit12>/`, keeps the previous build and
+   points `current` and `previous` at them; `/usr/bin/easyims-mmtel` links to `current`;
+4. restarts the service only when the binary changed, and switches back when the restart fails.
+
+A pin install never goes below a newer patch of the same schema. It needs access to `github.com`,
+`go.dev` and `proxy.golang.org`. Without it, and for every release install or upgrade
+(`install.sh --offline`), the installer uses the build bundled in the release (`mmtel/easyims-mmtel`).
+In an HA pair the build is on both nodes and the service runs on the active node only. To change only
+this component later, see [the MMTel server alone](upgrade.md#the-mmtel-server-alone).
 
 ### Built on the build machine: the SMSC
 
@@ -541,7 +559,7 @@ Prometheus and the exporters) listens on loopback only.
 
 EasyIMS connects out to the PCRF (Diameter, port 3868 by default), the SCP (HTTP/2, 7777 by
 default), the OCS or CHF when charging is on, the SIP carriers, its upstream DNS and NTP servers,
-and the package mirrors during installs and upgrades.
+and the package mirrors, GitHub, `go.dev` and `proxy.golang.org` during installs and upgrades.
 
 ### The firewall
 
