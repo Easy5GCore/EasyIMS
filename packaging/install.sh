@@ -464,6 +464,8 @@ run install -d -m 0755 /usr/lib/easyims/mmtel-installer
 run install -m 0755 "$HERE"/packaging/mmtel/install-mmtel.sh "$HERE"/mmtel/easyims-mmtel /usr/lib/easyims/mmtel-installer/
 run install -m 0644 "$HERE"/packaging/mmtel/source.env /usr/lib/easyims/mmtel-installer/
 run /usr/lib/easyims/mmtel-installer/install-mmtel.sh
+# What it did (built from the repository, unchanged, or the bundled build when offline), for the job's log.
+grep '^mmtel: ' "$LOG" | grep -v '^mmtel: \[' | tail -n 1 | sed 's/^/    /' || true
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
 # The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.
