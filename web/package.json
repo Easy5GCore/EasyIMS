@@ -19,7 +19,7 @@
     "@xyflow/react": "^13.1.0",
     "clsx": "^2.1.1",
     "elkjs": "0.12.2",
-    "lucide-react": "^0.560.0",
+    "lucide-react": "^1.91.0",
     "monaco-editor": "^0.55.0",
     "monaco-yaml": "^5.4.0",
     "openapi-fetch": "^0.15.0",
