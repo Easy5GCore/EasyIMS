@@ -173,6 +173,8 @@ var ownershipPolicy = map[string]opOwnership{
 	"deleteRelease":               {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
 	"startUpgrade":                {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
 	"rollbackUpgrade":             {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"simulateSubscriberCall":      {Exempt: "a dry run: reads the stored services and changes nothing"},
+	"rebuildMMTelCompiled":        {Exempt: "an operational action, not a configuration change: rebuilds a derived view of the stored services (decisions are the same either way)"},
 	"upgradeMMTel":                {Exempt: "an operational action, not a configuration change: EasyManager upgrades the MMTel server build, standby first"},
 	"rollbackMMTel":               {Exempt: "an operational action, not a configuration change: EasyManager switches the MMTel server build back"},
 	"rebootHost":                  {Exempt: "power and service actions (operations, not configuration)"},                        // POST /system/reboot

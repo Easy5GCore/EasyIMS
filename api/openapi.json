@@ -6621,6 +6621,52 @@
         ],
         "type": "object"
       },
+      "CompiledStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CompiledStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "complete": {
+            "description": "Every document has a current compiled row",
+            "type": "boolean"
+          },
+          "current": {
+            "description": "Documents whose compiled row is current",
+            "format": "int64",
+            "type": "integer"
+          },
+          "documents": {
+            "description": "Subscribers with a stored services document",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "Documents with no compiled row",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale": {
+            "description": "Documents whose compiled row is out of date (the document changed since)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents",
+          "current",
+          "stale",
+          "missing",
+          "complete"
+        ],
+        "type": "object"
+      },
       "ComponentInfo": {
         "additionalProperties": false,
         "properties": {
@@ -9101,6 +9147,128 @@
         ],
         "type": "object"
       },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "anon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "busy": {
+            "type": "string"
+          },
+          "busy_div": {
+            "type": "string"
+          },
+          "busy_hi": {
+            "type": "string"
+          },
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "div": {
+            "type": "string"
+          },
+          "ev_notify": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "feature": {
+            "type": "string"
+          },
+          "focus": {
+            "type": "string"
+          },
+          "hi": {
+            "type": "string"
+          },
+          "hide_caller": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "noans": {
+            "type": "string"
+          },
+          "noans_div": {
+            "type": "string"
+          },
+          "noans_hi": {
+            "type": "string"
+          },
+          "notify": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "number": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "room": {
+            "type": "string"
+          },
+          "ruri": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "strip_colp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          },
+          "timer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tir": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unreach": {
+            "type": "string"
+          },
+          "unreach_div": {
+            "type": "string"
+          },
+          "unreach_hi": {
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "vm_box": {
+            "type": "string"
+          },
+          "vm_mode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "known",
+          "action"
+        ],
+        "type": "object"
+      },
       "DeletePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9764,6 +9932,22 @@
           "uri",
           "reason",
           "counter"
+        ],
+        "type": "object"
+      },
+      "Divert": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "target"
         ],
         "type": "object"
       },
@@ -10970,6 +11154,82 @@
           "size",
           "drift",
           "in_draft"
+        ],
+        "type": "object"
+      },
+      "FleetRow": {
+        "additionalProperties": false,
+        "properties": {
+          "cfb": {
+            "$ref": "#/components/schemas/Divert"
+          },
+          "cfnl": {
+            "$ref": "#/components/schemas/Divert"
+          },
+          "cfnrc": {
+            "$ref": "#/components/schemas/Divert"
+          },
+          "cfnry": {
+            "$ref": "#/components/schemas/Divert"
+          },
+          "cfu": {
+            "$ref": "#/components/schemas/Divert"
+          },
+          "dnd": {
+            "type": "boolean"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "unsupported": {
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "cfu",
+          "cfb",
+          "cfnry",
+          "cfnrc",
+          "cfnl",
+          "dnd",
+          "unsupported"
+        ],
+        "type": "object"
+      },
+      "FleetRows": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetRows.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "next": {
+            "description": "The cursor of the next page (an IMSI); absent at the end. Pass it back as after",
+            "type": "string"
+          },
+          "rows": {
+            "description": "Subscribers in IMSI order",
+            "items": {
+              "$ref": "#/components/schemas/FleetRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
         ],
         "type": "object"
       },
@@ -17738,6 +17998,9 @@
             },
             "type": "object"
           },
+          "commit": {
+            "type": "string"
+          },
           "conference": {
             "$ref": "#/components/schemas/ConferenceStatus"
           },
@@ -17756,6 +18019,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
           "ut_bindings": {
             "format": "int64",
             "type": "integer"
@@ -17768,11 +18035,17 @@
             "format": "double",
             "type": "number"
           },
+          "version": {
+            "type": "string"
+          },
           "voicemail": {
             "$ref": "#/components/schemas/VoicemailStatus"
           }
         },
         "required": [
+          "version",
+          "commit",
+          "schema",
           "database",
           "documents",
           "ut_bindings",
@@ -22105,6 +22378,31 @@
         ],
         "type": "object"
       },
+      "Outcome": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
       "OverviewCard": {
         "additionalProperties": false,
         "properties": {
@@ -24943,6 +25241,88 @@
         ],
         "type": "object"
       },
+      "RebuildInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RebuildInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Rebuild every row. Off: only the rows that are missing or stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "force"
+        ],
+        "type": "object"
+      },
+      "RebuildResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RebuildResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "compiled": {
+            "description": "Rows this run wrote",
+            "format": "int64",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CompiledStatus",
+            "description": "The counts after the rebuild"
+          },
+          "current": {
+            "description": "Rows that were already current",
+            "format": "int64",
+            "type": "integer"
+          },
+          "documents": {
+            "description": "Stored documents",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Documents that do not parse (they keep no compiled row)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed_imsis": {
+            "description": "Up to 20 of the documents that do not parse",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orphans": {
+            "description": "Compiled rows whose subscriber is gone, removed",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents",
+          "compiled",
+          "current",
+          "failed",
+          "orphans",
+          "failed_imsis",
+          "counts"
+        ],
+        "type": "object"
+      },
       "RecipientList": {
         "additionalProperties": false,
         "properties": {
@@ -25722,6 +26102,54 @@
         "required": [
           "deployed",
           "files"
+        ],
+        "type": "object"
+      },
+      "Request": {
+        "additionalProperties": false,
+        "properties": {
+          "CallID": {
+            "type": "string"
+          },
+          "Case": {
+            "type": "string"
+          },
+          "From": {
+            "type": "string"
+          },
+          "History": {
+            "type": "string"
+          },
+          "PAI": {
+            "type": "string"
+          },
+          "Privacy": {
+            "type": "string"
+          },
+          "RURI": {
+            "type": "string"
+          },
+          "RegState": {
+            "type": "string"
+          },
+          "Served": {
+            "type": "string"
+          },
+          "Video": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Case",
+          "RegState",
+          "Served",
+          "RURI",
+          "From",
+          "PAI",
+          "Privacy",
+          "History",
+          "Video",
+          "CallID"
         ],
         "type": "object"
       },
@@ -29599,6 +30027,104 @@
         "required": [
           "report",
           "mac"
+        ],
+        "type": "object"
+      },
+      "SimulateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SimulateInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "anonymous": {
+            "description": "The call comes with the caller's identity withheld",
+            "type": "boolean"
+          },
+          "at": {
+            "description": "RFC 3339 time for validity conditions (default now)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "called": {
+            "description": "The called party, in the same forms. Empty for a terminating call: the subscriber",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "caller": {
+            "description": "The calling party: digits, +digits, or a tel: or sip: URI. Empty for an originating call: the subscriber",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "case": {
+            "description": "term (default): the subscriber is the called party; orig: the subscriber is the caller",
+            "enum": [
+              "term",
+              "orig"
+            ],
+            "type": "string"
+          },
+          "history": {
+            "description": "A History-Info value, to try a call that was already diverted",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "state": {
+            "description": "The called party's state (default idle)",
+            "enum": [
+              "idle",
+              "busy",
+              "no-answer",
+              "not-reachable",
+              "unregistered"
+            ],
+            "type": "string"
+          },
+          "video": {
+            "description": "A video call",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Simulation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Simulation.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "matched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "request": {
+            "$ref": "#/components/schemas/Request"
+          }
+        },
+        "required": [
+          "decision",
+          "outcome",
+          "matched",
+          "request"
         ],
         "type": "object"
       },
@@ -45537,6 +46063,165 @@
         "x-permission": "subscribers.write"
       }
     },
+    "/mmtel/services/compiled": {
+      "get": {
+        "operationId": "getMMTelCompiled",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The compiled services view: how many subscribers' documents have a current, a stale or no compiled row",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/mmtel/services/compiled/rebuild": {
+      "post": {
+        "operationId": "rebuildMMTelCompiled",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebuildInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rebuild the compiled services view from the documents (the rows that are missing or stale, or all with force). Decisions are the same either way; this is for after a restore or a doubt",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/mmtel/services/fleet": {
+      "get": {
+        "operationId": "getMMTelFleet",
+        "parameters": [
+          {
+            "description": "cfu: unconditional forwarding on; forwarding: an active forward to target; unsupported: rules with conditions the TAS cannot evaluate",
+            "explode": false,
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "description": "cfu: unconditional forwarding on; forwarding: an active forward to target; unsupported: rules with conditions the TAS cannot evaluate",
+              "enum": [
+                "cfu",
+                "forwarding",
+                "unsupported"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number or URI forwarded to, in any usual form (+1512..., tel:, sip:); required for view=forwarding",
+            "explode": false,
+            "in": "query",
+            "name": "target",
+            "schema": {
+              "description": "The number or URI forwarded to, in any usual form (+1512..., tel:, sip:); required for view=forwarding",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The cursor: the last IMSI of the previous page",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "The cursor: the last IMSI of the previous page",
+              "pattern": "^([0-9]{15})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 500)",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 500)",
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetRows"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Fleet services: subscribers with unconditional forwarding on, with a forward to a number, or with rules the TAS cannot evaluate, a page at a time (IMSI cursor)",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "subscribers.read"
+      }
+    },
     "/mmtel/services/unsupported": {
       "get": {
         "operationId": "listUnsupportedServiceRules",
@@ -50156,6 +50841,59 @@
           "subscribers"
         ],
         "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services/simulate": {
+      "post": {
+        "operationId": "simulateSubscriberCall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Simulation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Test a call: what the TAS would decide for a call to or from this subscriber, and which rules matched, from the stored services. Nothing is changed or carried out",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/subscribers/{imsi}/services/ut-password": {

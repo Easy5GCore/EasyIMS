@@ -41,6 +41,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { TestCallCard } from "@/components/mmtel/testcall";
 
 const CodeEditor = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -587,6 +588,7 @@ function SettingsView({
       )}
 
       <UtCard s={s} imsi={imsi} writable={writable} />
+      <TestCallCard imsi={imsi} msisdn={s.msisdn} exists={s.exists} />
     </div>
   );
 }

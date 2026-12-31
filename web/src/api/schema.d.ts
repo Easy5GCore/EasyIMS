@@ -3691,6 +3691,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mmtel/services/compiled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The compiled services view: how many subscribers' documents have a current, a stale or no compiled row */
+        get: operations["getMMTelCompiled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mmtel/services/compiled/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild the compiled services view from the documents (the rows that are missing or stale, or all with force). Decisions are the same either way; this is for after a restore or a doubt */
+        post: operations["rebuildMMTelCompiled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mmtel/services/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fleet services: subscribers with unconditional forwarding on, with a forward to a number, or with rules the TAS cannot evaluate, a page at a time (IMSI cursor) */
+        get: operations["getMMTelFleet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mmtel/services/unsupported": {
         parameters: {
             query?: never;
@@ -5355,6 +5406,23 @@ export interface paths {
         put?: never;
         /** Restore an earlier version of a subscriber's services (as a new version) */
         post: operations["rollbackSubscriberServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a call: what the TAS would decide for a call to or from this subscriber, and which rules matched, from the stored services. Nothing is changed or carried out */
+        post: operations["simulateSubscriberCall"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9492,6 +9560,36 @@ export interface components {
              */
             stored: number;
         };
+        CompiledStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CompiledStatus.json
+             */
+            readonly $schema?: string;
+            /** @description Every document has a current compiled row */
+            complete: boolean;
+            /**
+             * Format: int64
+             * @description Documents whose compiled row is current
+             */
+            current: number;
+            /**
+             * Format: int64
+             * @description Subscribers with a stored services document
+             */
+            documents: number;
+            /**
+             * Format: int64
+             * @description Documents with no compiled row
+             */
+            missing: number;
+            /**
+             * Format: int64
+             * @description Documents whose compiled row is out of date (the document changed since)
+             */
+            stale: number;
+        };
         ComponentInfo: {
             /**
              * Format: uri
@@ -10448,6 +10546,51 @@ export interface components {
              */
             max_connections: number;
         };
+        Decision: {
+            action: string;
+            /** Format: int64 */
+            anon?: number;
+            busy?: string;
+            busy_div?: string;
+            busy_hi?: string;
+            /** Format: int64 */
+            code?: number;
+            div?: string;
+            /** Format: int64 */
+            ev_notify?: number;
+            feature?: string;
+            focus?: string;
+            hi?: string;
+            /** Format: int64 */
+            hide_caller?: number;
+            known: boolean;
+            noans?: string;
+            noans_div?: string;
+            noans_hi?: string;
+            /** Format: int64 */
+            notify?: number;
+            number?: string;
+            privacy?: string;
+            prompt?: string;
+            reason?: string;
+            room?: string;
+            ruri?: string;
+            service?: string;
+            /** Format: int64 */
+            strip_colp?: number;
+            target?: string;
+            /** Format: int64 */
+            timer?: number;
+            /** Format: int64 */
+            tir?: number;
+            unreach?: string;
+            unreach_div?: string;
+            unreach_hi?: string;
+            /** Format: int64 */
+            v: number;
+            vm_box?: string;
+            vm_mode?: string;
+        };
         DeletePasskeyInputBody: {
             /**
              * Format: uri
@@ -10697,6 +10840,10 @@ export interface components {
             reason: string;
             /** @description Who the call was diverted from */
             uri: string;
+        };
+        Divert: {
+            on: boolean;
+            target: string;
         };
         DnsConfirmBody: {
             /**
@@ -11152,6 +11299,29 @@ export interface components {
             settings?: components["schemas"]["Setting"][];
             /** Format: int64 */
             size: number;
+        };
+        FleetRow: {
+            cfb: components["schemas"]["Divert"];
+            cfnl: components["schemas"]["Divert"];
+            cfnrc: components["schemas"]["Divert"];
+            cfnry: components["schemas"]["Divert"];
+            cfu: components["schemas"]["Divert"];
+            dnd: boolean;
+            imsi: string;
+            msisdn: string;
+            unsupported: components["schemas"]["UnsupportedRule"][];
+        };
+        FleetRows: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetRows.json
+             */
+            readonly $schema?: string;
+            /** @description The cursor of the next page (an IMSI); absent at the end. Pass it back as after */
+            next?: string;
+            /** @description Subscribers in IMSI order */
+            rows: components["schemas"]["FleetRow"][];
         };
         Form: {
             /** @description Anonymous call rejection */
@@ -13703,6 +13873,7 @@ export interface components {
             active: {
                 [key: string]: number;
             };
+            commit: string;
             conference?: components["schemas"]["ConferenceStatus"];
             database: string;
             /** Format: double */
@@ -13712,11 +13883,14 @@ export interface components {
             /** Format: int64 */
             documents: number;
             /** Format: int64 */
+            schema: number;
+            /** Format: int64 */
             ut_bindings: number;
             /** Format: double */
             ut_denied: number;
             /** Format: double */
             ut_requests: number;
+            version: string;
             voicemail?: components["schemas"]["VoicemailStatus"];
         };
         MMTelTag: {
@@ -15279,6 +15453,14 @@ export interface components {
              */
             warning_secs: number;
         };
+        Outcome: {
+            action: string;
+            /** Format: int64 */
+            code?: number;
+            reason?: string;
+            service?: string;
+            target?: string;
+        };
         OverviewCard: {
             available: boolean;
             figures: components["schemas"]["OverviewFigure"][];
@@ -16396,6 +16578,53 @@ export interface components {
             /** @description The pair was switched over before the reboot. */
             switched_first: boolean;
         };
+        RebuildInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RebuildInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Rebuild every row. Off: only the rows that are missing or stale */
+            force: boolean;
+        };
+        RebuildResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RebuildResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Rows this run wrote
+             */
+            compiled: number;
+            /** @description The counts after the rebuild */
+            counts: components["schemas"]["CompiledStatus"];
+            /**
+             * Format: int64
+             * @description Rows that were already current
+             */
+            current: number;
+            /**
+             * Format: int64
+             * @description Stored documents
+             */
+            documents: number;
+            /**
+             * Format: int64
+             * @description Documents that do not parse (they keep no compiled row)
+             */
+            failed: number;
+            /** @description Up to 20 of the documents that do not parse */
+            failed_imsis: string[];
+            /**
+             * Format: int64
+             * @description Compiled rows whose subscriber is gone, removed
+             */
+            orphans: number;
+        };
         RecipientList: {
             /**
              * Format: uri
@@ -16704,6 +16933,18 @@ export interface components {
             readonly $schema?: string;
             deployed: boolean;
             files: components["schemas"]["RenderedFile"][];
+        };
+        Request: {
+            CallID: string;
+            Case: string;
+            From: string;
+            History: string;
+            PAI: string;
+            Privacy: string;
+            RURI: string;
+            RegState: string;
+            Served: string;
+            Video: boolean;
         };
         RestartInBody: {
             /**
@@ -18146,6 +18387,48 @@ export interface components {
             mac: string;
             /** @description The node's report (JSON) */
             report: unknown;
+        };
+        SimulateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SimulateInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The call comes with the caller's identity withheld */
+            anonymous?: boolean;
+            /** @description RFC 3339 time for validity conditions (default now) */
+            at?: string;
+            /** @description The called party, in the same forms. Empty for a terminating call: the subscriber */
+            called?: string;
+            /** @description The calling party: digits, +digits, or a tel: or sip: URI. Empty for an originating call: the subscriber */
+            caller?: string;
+            /**
+             * @description term (default): the subscriber is the called party; orig: the subscriber is the caller
+             * @enum {string}
+             */
+            case?: "term" | "orig";
+            /** @description A History-Info value, to try a call that was already diverted */
+            history?: string;
+            /**
+             * @description The called party's state (default idle)
+             * @enum {string}
+             */
+            state?: "idle" | "busy" | "no-answer" | "not-reachable" | "unregistered";
+            /** @description A video call */
+            video?: boolean;
+        };
+        Simulation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Simulation.json
+             */
+            readonly $schema?: string;
+            decision: components["schemas"]["Decision"];
+            matched: string[];
+            outcome: components["schemas"]["Outcome"];
+            request: components["schemas"]["Request"];
         };
         Site: {
             /**
@@ -27598,6 +27881,106 @@ export interface operations {
             };
         };
     };
+    getMMTelCompiled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rebuildMMTelCompiled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RebuildInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebuildResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMTelFleet: {
+        parameters: {
+            query?: {
+                /** @description cfu: unconditional forwarding on; forwarding: an active forward to target; unsupported: rules with conditions the TAS cannot evaluate */
+                view?: "cfu" | "forwarding" | "unsupported";
+                /** @description The number or URI forwarded to, in any usual form (+1512..., tel:, sip:); required for view=forwarding */
+                target?: string;
+                /** @description The cursor: the last IMSI of the previous page */
+                after?: string;
+                /** @description Rows per page (1 to 500) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetRows"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listUnsupportedServiceRules: {
         parameters: {
             query?: never;
@@ -31064,6 +31447,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriberServices"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    simulateSubscriberCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Simulation"];
                 };
             };
             /** @description Error */

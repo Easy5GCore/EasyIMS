@@ -54,7 +54,7 @@ the core.
 | | |
 |---|---|
 | **Voice over LTE, 5G and Wi-Fi** | IMS-AKA registration with IPsec (AKAv1-MD5, plus AKAv2-MD5 for phones that ask for it). Dedicated voice bearers through Rx to the PCRF on LTE (QCI 1) and N5 to the PCF on 5G (5QI 1). Wi-Fi calling through an external ePDG. |
-| **Supplementary services (MMTel)** | Built-in telephony application server: call forwarding, barring, caller ID, Do Not Disturb and anonymous call rejection. Phones change them over Ut/XCAP, or by dialling star codes that answer with a spoken confirmation. Network conferencing too. |
+| **Supplementary services (MMTel)** | Built-in telephony application server: call forwarding, barring, caller ID, Do Not Disturb and anonymous call rejection. Phones change them over Ut/XCAP, or by dialling star codes that answer with a spoken confirmation. Network conferencing too. A Test a Call card on each subscriber shows what the network would do with a call, and Fleet Services lists who forwards where. |
 | **Voicemail** | Built-in mailboxes for busy, no answer and unreachable, with a pilot number, PINs, and the message-waiting indicator both by SIP NOTIFY and by SMS. Messages can be played in the GUI. |
 | **Video calls** | ViLTE and ViNR through the same path as voice, with video QoS requested over Rx and N5. PSTN, conference and voicemail legs fall back to audio. |
 | **SMS over IMS** | Built-in SMSC: SIP MESSAGE between phones, a queue and retries. Send messages to one number, a saved list or every subscriber from the GUI or the API. |

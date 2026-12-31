@@ -243,6 +243,38 @@ counts as matching and bars, the rule's other conditions still having to hold.
 The Services page lists the subscribers that have such rules, so you can decide before turning the
 barring option on (API: `GET /mmtel/services/unsupported`).
 
+### Fleet Services
+
+The **Fleet Services** section lists subscribers by what their services do, a page at a time, from
+the compiled services view (below). Three tabs:
+
+- **CFU On**: subscribers whose unconditional forwarding is on, so every call to them is forwarded.
+- **Forwards To**: type a number or URI (`+15125550100`, `tel:` or `sip:`); every subscriber with
+  an active forward of any kind (always, busy, no answer, not reachable, not registered) to it is
+  listed with the forwards.
+- **Unsupported Rules**: subscribers with rules the TAS cannot evaluate (see above), with the
+  conditions each rule holds.
+
+Each row links to the subscriber's supplementary services. The lists refresh every few seconds.
+API: `GET /mmtel/services/fleet?view=cfu|forwarding|unsupported&target=&after=&limit=` (`after` is
+the `next` cursor of the previous page, an IMSI; `limit` is 1 to 500). A store without the compiled
+view answers `501` with the problem code `mmtel.no_fleet`.
+
+### The compiled services view
+
+Next to each subscriber's XML document the MMTel store keeps a compiled row, written in the same
+transaction as every change to the document. Calls use it while it is current and read the document
+directly while it is stale or missing, with the same answer either way. The fleet lists read it, so a
+subscriber without a current row is missing from them until it is rebuilt. The daemon rebuilds the
+missing and stale rows at every start and every two minutes.
+
+When rows are stale or missing (after a restore, or after a document was changed by software that
+does not know the view) a banner at the top of the MMTel page shows the counts of documents, current,
+stale and missing rows, with **Rebuild** (only the rows that need it) and **Rebuild Every Row**.
+The counts refresh every 5 seconds. API: `GET /mmtel/services/compiled` (counts) and
+`POST /mmtel/services/compiled/rebuild` with `{"force": false}`; the rebuild needs the
+configuration write permission and is written to the audit log (`mmtel.compiled_rebuild`).
+
 ### What the Ut server answers
 
 Every success carries an `ETag` of the document; `GET` and `HEAD` answer `Cache-Control: no-store`
@@ -450,6 +482,18 @@ The **Supplementary services** section of a subscriber shows the same document t
 - **XML**: the document itself, editable, checked by the same rules as a phone's change.
 - **History**: every version with who made it (the phone over Ut, a dialled code, a user,
   provisioning, a restore); compare any version with the current one or restore it.
+- **Test a Call** (below the settings): a dry run. Choose a call to or from the subscriber, the
+  caller and called numbers (the subscriber's number when left empty), the called party's state
+  (Idle, Busy, No Answer, Not Reachable, Not Registered) and whether the call is Anonymous or Video.
+  The result shows the outcome (rings, refused with its code, forwarded with the target, voicemail),
+  the target, and the rules that matched. It runs the decision the TAS runs for a real call, on the
+  saved services and the deployed settings, and changes nothing; a dialled feature code is reported,
+  not carried out. API: `POST /subscribers/{imsi}/services/simulate` with `caller`, `called`, `state`,
+  and optionally `case` (`term` or `orig`), `anonymous`, `video`, `history` (a History-Info value, to
+  try a call that was already diverted) and `at` (an RFC 3339 time, for validity conditions). The API
+  answers it in process from the same database and the settings the daemon was rendered with, so it
+  works whichever node serves it; the daemon's loopback `GET /v1/simulate` does the same from the
+  host's shell.
 
 A save checks that nobody (the phone included) changed the document in between; if so, reload and
 redo the change. Deleting a subscriber deletes its document; changing its MSISDN updates it.

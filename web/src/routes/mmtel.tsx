@@ -38,6 +38,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
+import { CompiledBanner, FleetSection } from "@/components/mmtel/fleet";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
@@ -47,7 +48,7 @@ type MMTel = Schemas["MMTel"];
 type MMTelState = Schemas["MMTelState"];
 type Site = Schemas["Site"];
 
-type BaseKey = "overview" | "services" | "defaults" | "ut" | "conference" | "voicemail" | "codes" | "advanced";
+type BaseKey = "overview" | "services" | "fleet" | "defaults" | "ut" | "conference" | "voicemail" | "codes" | "advanced";
 type SectionKey = BaseKey | "review" | "deploy";
 
 /** validateMMTelSearch: /mmtel?section=voicemail opens a section. */
@@ -182,6 +183,7 @@ export function MMTelPage() {
         }
       />
       <ErrorBox error={save.error} className="mb-4" />
+      <CompiledBanner enabled={state.mmtel.enabled && state.deployed} />
       {state.problems.length > 0 && (
         <Callout
           tone="warn"
@@ -218,6 +220,7 @@ export function MMTelPage() {
               {section === "services" && (
                 <ServicesSection m={work} set={set} state={state} />
               )}
+              {section === "fleet" && <FleetSection />}
               {section === "defaults" && <DefaultsSection m={work} set={set} />}
               {section === "ut" && (
                 <UtSection m={work} set={set} state={state} />

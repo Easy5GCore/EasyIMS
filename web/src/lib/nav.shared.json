@@ -241,6 +241,10 @@
                 "label": "Services"
               },
               {
+                "id": "fleet",
+                "label": "Fleet Services"
+              },
+              {
                 "id": "defaults",
                 "label": "New subscribers"
               },
