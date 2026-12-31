@@ -36,7 +36,6 @@ type fleetStore struct {
 	counts   store.CompiledCounts
 	forced   []bool
 	rebuild  store.CompileStats
-	findErr  error
 	findRecs map[string]store.Record
 }
 
