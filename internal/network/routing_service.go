@@ -141,7 +141,7 @@ func guardExtra(m Model, admin Admin) []netip.Prefix {
 }
 
 func (s *Service) frrInput(ctx context.Context, m Model, admin Admin) FRRInput {
-	return FRRInput{Guard: guardExtra(m, admin), ExporterPort: s.exporterPort(ctx), HA: s.haOrNil()}
+	return FRRInput{Guard: guardExtra(m, admin), ExporterPort: s.exporterPort(ctx), HA: s.haOrNil(), CorePools: s.corePoolPrefixes(ctx)}
 }
 
 func fileChange(name, path, before, after string, exists bool) FileChange {

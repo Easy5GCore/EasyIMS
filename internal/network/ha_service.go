@@ -35,7 +35,7 @@ func (s *Service) RoleFiles(ctx context.Context, h HA) (RoleFiles, error) {
 	if m.Routing == nil {
 		return out, nil
 	}
-	files := RenderFRR(*m, FRRInput{Guard: guardExtra(*m, Admin{}), ExporterPort: s.exporterPort(ctx), HA: &h})
+	files := RenderFRR(*m, FRRInput{Guard: guardExtra(*m, Admin{}), ExporterPort: s.exporterPort(ctx), HA: &h, CorePools: s.corePoolPrefixes(ctx)})
 	names := SecretPlaceholders(files.Conf)
 	values := map[string]string{}
 	if len(names) > 0 {

@@ -369,6 +369,21 @@ func run(cfgPath string) error {
 		}
 		return packetCore.SetCoreRouting(ctx, c)
 	}
+	// The FRR import always accepts the core's UE pools (its data networks),
+	// so EasyIMS tracks the core's pools without a frozen accept list: a pool
+	// added to the core is accepted on the next render (startup, operator
+	// apply, or HA failover). EasyManager still triggers the live apply.
+	netSvc.SetCorePools(func(ctx context.Context) []network.CorePool {
+		cr, ok, err := packetCore.CoreRoutingView(ctx)
+		if err != nil || !ok {
+			return nil
+		}
+		out := make([]network.CorePool, 0, len(cr.Pools))
+		for _, p := range cr.Pools {
+			out = append(out, network.CorePool{Subnet: p})
+		}
+		return out
+	})
 	// The IMS zone records go to the core (which owns EasyDNS) after every
 	// heartbeat; the handover moves this host's DNS onto the EasyDNS pair.
 	dnsKV := easydns.SQLKV{DB: database}

@@ -66,6 +66,8 @@ type Service struct {
 	rt routingWatch
 	// haLoad reads this host's HA identity; nil means LoadHA (tests set it).
 	haLoad func() (*HA, error)
+	// corePools reads the packet core's UE pools (see SetCorePools).
+	corePools func(ctx context.Context) []CorePool
 }
 
 // ha is this host's HA view: nil on a single node.
